@@ -7,8 +7,8 @@ export async function listProducts(req: Request, res: Response) {
     if (!result.success) {
         return res.status(400).json(result.error.issues)
     }
-    const { page, pageSize, search } = result.data;
-    const { items, total } = await getProducts(page, pageSize, search);
+    const { page, pageSize, search, categoryId } = result.data;
+    const { items, total } = await getProducts(page, pageSize, search, categoryId);
 
     res.json({ items, total, page, pageSize })
 
