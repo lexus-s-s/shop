@@ -1,0 +1,62 @@
+# Учебный запуск backend и контракт витрины
+
+Проверено в PowerShell с Node.js 24.19.0 и npm 11.17.0. Выполняйте команды в каталоге `server` чистой копии проекта. Для установки и загрузки каталога DummyJSON нужен интернет. Seed заменяет товары в выбранной базе.
+
+```powershell
+$ErrorActionPreference = 'Stop'
+$env:DATABASE_URL = 'file:./training.db'
+New-Item training.db -ItemType File -ErrorAction Stop | Out-Null
+npm.cmd ci --no-audit --no-fund
+if ($LASTEXITCODE) { throw 'npm ci failed' }
+.\node_modules\.bin\prisma7.cmd migrate deploy --config prisma7.config.ts
+if ($LASTEXITCODE) { throw 'Migration failed' }
+.\node_modules\.bin\prisma7.cmd generate --config prisma7.config.ts
+if ($LASTEXITCODE) { throw 'Generation failed' }
+npm.cmd run seed
+if ($LASTEXITCODE) { throw 'Seed failed' }
+node --import tsx src/index.ts
+```
+
+Второе окно PowerShell, пока сервер работает:
+
+```powershell
+$api = 'http://127.0.0.1:3000/api'
+$categories = Invoke-RestMethod "$api/categories"
+$category = $categories | Where-Object slug -eq 'beauty'
+$list = Invoke-RestMethod "$api/products?categoryId=$($category.id)&pageSize=1"
+$card = Invoke-RestMethod "$api/products/$($list.items[0].id)"
+$card | ConvertTo-Json
+```
+
+## Примеры из проверенного запуска
+
+`GET /api/categories` вернул массив из 36 категорий. Один элемент:
+
+```json
+{"id":13,"name":"beauty","slug":"beauty","parentId":10}
+```
+
+`parentId` связывает категорию с родительской, у корня значение равно `null`. Для запроса списка используйте ID выбранного элемента. Фильтр включает вложенные категории.
+
+`GET /api/products?categoryId=13&pageSize=1`:
+
+```json
+{
+  "items": [{
+    "id": 1,
+    "name": "Essence Mascara Lash Princess",
+    "description": "The Essence Mascara Lash Princess is a popular mascara known for its volumizing and lengthening effects. Achieve dramatic lashes with this long-lasting and cruelty-free formula.",
+    "priceCents": 999,
+    "stock": 99,
+    "imageUrl": "https://cdn.dummyjson.com/product-images/beauty/essence-mascara-lash-princess/thumbnail.webp",
+    "categoryId": 13,
+    "createdAt": "2026-12-18T18:39:16.408Z",
+    "updatedAt": "2026-12-18T18:39:16.408Z"
+  }],
+  "total": 5,
+  "page": 1,
+  "pageSize": 1
+}
+```
+
+`total` — число товаров с учётом фильтра до разбиения на страницы. При пустом результате `items` пуст. Для карточки используйте ID из списка. В этом запуске `GET /api/products/1` вернул HTTP 200 и ровно объект из `items[0]` выше. Цена передаётся целым числом в центах, `imageUrl` может быть `null`. Для отсутствующего товара карточка возвращает 404, для некорректного ID — 400. ID, даты и содержимое учебного каталога относятся к конкретному заполнению.

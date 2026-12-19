@@ -1,6 +1,37 @@
 import { prisma } from "../lib/prisma.js"
 type CategoryNode = { id: number, parentId: number | null }
 
+const publicProductFields = {
+    id: true,
+    name: true,
+    description: true,
+    priceCents: true,
+    stock: true,
+    imageUrl: true,
+    categoryId: true,
+    createdAt: true,
+    updatedAt: true,
+} as const;
+
+export async function getFeaturedProducts() {
+    const groups = await prisma.product.groupBy({
+        by: ["categoryId"],
+        _min: { id: true },
+        orderBy: { categoryId: "asc" },
+        take: 48,
+    });
+    const ids = groups.map(group => group._min.id).filter(id => id !== null);
+    return prisma.product.findMany({
+        where: { id: { in: ids } },
+        select: publicProductFields,
+        orderBy: { categoryId: "asc" },
+    });
+}
+
+export function getProductById(id: number) {
+    return prisma.product.findUnique({ where: { id }, select: publicProductFields });
+}
+
 async function getCategoryIds(categoryId: number): Promise<number[]> {
 
     const all = await prisma.category.findMany({
@@ -11,13 +42,19 @@ async function getCategoryIds(categoryId: number): Promise<number[]> {
 
 }
 
-function categoryFilter(all: CategoryNode[], categoryId: number) {
-    const result = [categoryId];
-    const directRep = all.filter(i => i.parentId === categoryId);
-    for (const c of directRep) {
-        result.push(...categoryFilter(all, c.id))
+export function categoryFilter(all: CategoryNode[], categoryId: number) {
+    const children = new Map<number, number[]>();
+    for (const { id, parentId } of all) {
+        if (parentId === null) continue;
+        const siblings = children.get(parentId);
+        if (siblings) siblings.push(id);
+        else children.set(parentId, [id]);
     }
-    return result
+    const visited = new Set([categoryId]);
+    for (const id of visited) {
+        for (const child of children.get(id) ?? []) visited.add(child);
+    }
+    return Array.from(visited);
 }
 
 async function getProducts(
@@ -41,6 +78,7 @@ async function getProducts(
     const skip = (page - 1) * pageSize
     const total = await prisma.product.count({ where });
     const items = await prisma.product.findMany({
+        select: publicProductFields,
         where,
         orderBy: {
             id: 'asc',
