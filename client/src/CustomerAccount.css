@@ -1,0 +1,168 @@
+.account {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.account button {
+  background: transparent;
+  color: #155ab4;
+  padding: 0;
+  border-radius: 8px;
+}
+
+.account .avatar {
+  width: 46px;
+  height: 46px;
+  background: white;
+  color: #263c58;
+  border: 1px solid #d4deeb;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  box-shadow: 0 2px 6px #102c530a;
+}
+
+.avatar span::before, .avatar span::after {
+  content: '';
+  display: block;
+  margin: auto;
+  border: 2px solid;
+}
+
+.avatar span::before {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+}
+
+.avatar span::after {
+  margin-top: 2px;
+  width: 17px;
+  height: 7px;
+  border-bottom: 0;
+  border-radius: 12px 12px 0 0;
+}
+
+.account .signedIn, .authDialog .primary, .cartLogin {
+  background: #086ae4;
+  color: white;
+  font-weight: 650;
+}
+
+#accountMenu {
+  position: absolute;
+  margin: 0;
+  inset: 66px max(22px, (100% - 1710px) / 2 + 22px) auto auto;
+  width: 260px;
+  overflow-wrap: anywhere;
+  padding: 18px;
+  border: 1px solid #dfe6ef;
+  border-radius: 14px;
+  color: #152137;
+  box-shadow: 0 12px 36px #071c3226;
+}
+
+#accountMenu div {
+  color: #586b84;
+  font-size: 14px;
+  margin: 3px 0 14px;
+}
+
+#accountMenu button {
+  width: 100%;
+  padding: 9px;
+  background: #edf5ff;
+}
+
+.authDialog {
+  width: 410px;
+  padding: 0;
+  border-radius: 20px;
+  border: 0;
+  box-shadow: 0 22px 80px #091c3b40;
+}
+
+.authDialog::backdrop {
+  background: #0d223e77;
+  backdrop-filter: blur(5px);
+}
+
+.authContent {
+  padding: 32px;
+  text-align: center;
+}
+
+.authContent h2 {
+  font-size: 26px;
+  margin: 0 0 24px;
+}
+
+.authContent .dismissAuth {
+  position: absolute;
+  right: 14px;
+  top: 12px;
+  width: 32px;
+  color: #586a82;
+  font-size: 23px;
+}
+
+.authDialog form, .authDialog label {
+  display: grid;
+  gap: 16px;
+  width: 100%;
+  text-align: left;
+}
+
+.authDialog label {
+  gap: 6px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.authDialog input {
+  border: 1px solid #cddaea;
+  border-radius: 9px;
+  font-weight: 400;
+  padding: 12px;
+  width: 100%;
+}
+
+.authDialog .primary, .cartLogin {
+  width: 100%;
+  padding: 12px;
+  margin: 0;
+  border-radius: 9px;
+}
+
+.cartLogin { margin-bottom: 16px; }
+.account [role=alert] { color: #a02c24; }
+.authDialog [role=status] { color: #264a78; }
+.authDialog .switchAuth { margin-top: 14px; }
+
+.googleLabel {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: #62748c;
+  font-size: 13px;
+  margin: 22px 0 15px;
+}
+
+.googleLabel::before, .googleLabel::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: #dfe6ef;
+}
+
+.googleButton {
+  display: grid;
+  justify-items: center;
+  min-height: 40px;
+}
+
+.googleButton svg {
+  width: 20px;
+  height: 20px;
+}

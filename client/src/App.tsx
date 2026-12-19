@@ -1,5 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import './App.css'
+import { CustomerCheckout } from './CustomerCheckout'
+import { CustomerAccount } from './CustomerAccount'
+import type { User } from './customerApi'
 
 import { CategoryTree } from './CategoryTree'
 import { categoryLabel, categoryPath, indexCategories, type Category, type CategoryIndex } from './categories'
@@ -87,6 +90,8 @@ function App() {
   const [draft, type] = useState('')
   const [page, paginate] = useState(1)
   const [lines, cart] = useState<Line[]>([])
+  const [user, setUser] = useState<User | null>(null)
+  const [authOpen, setAuthOpen] = useState(false)
   const [detail, open] = useState<number | null>(null)
   const dialog = useRef<HTMLDialogElement>(null)
   const home = selection === 'home'
@@ -157,7 +162,7 @@ function App() {
           value={draft} onChange={e => type(e.target.value)}/>
         <button>Найти</button>
       </form>
-      <span>Каталог товаров</span>
+      <CustomerAccount user={user} onUser={setUser} open={authOpen} setOpen={setAuthOpen}/>
     </header>
     <main>
       {home && <>
@@ -211,6 +216,13 @@ function App() {
     <aside className="side"><section><h2>Корзина <em>{count}</em></h2>{!count && <p className="empty">Пока пусто. Добавьте товар с помощью кнопки «＋».</p>}
       {lines.map(({product:p,quantity:q}) => <div className="line" key={p.id}><img src={p.imageUrl ?? undefined} alt=""/><div><strong>{p.name}</strong><p>{money(p.priceCents)}</p><button aria-label={'Уменьшить: '+p.name} onClick={() => add(p,-1)}>−</button> {q} <button disabled={q>=p.stock} aria-label={'Увеличить: '+p.name} onClick={() => add(p)}>＋</button></div></div>)}
       <div className="sum">Итого <b>{money(lines.reduce((sum,l) => sum+l.quantity*l.product.priceCents,0))}</b></div></section>
+      {user ? <CustomerCheckout key={user.id}
+        items={lines.map(l => ({ productId: l.product.id, quantity: l.quantity }))}
+        onOrdered={submitted => cart(current => current.map(line => {
+          const ordered = submitted.find(item => item.productId === line.product.id)
+          return { ...line, quantity: line.quantity - (ordered?.quantity ?? 0) }
+        }).filter(line => line.quantity > 0))}/>
+        : count > 0 && <button className="cartLogin" onClick={() => setAuthOpen(true)}>Войти для оплаты</button>}
       {showcase.items.length > 0 && <section>
         <h2>Другие категории</h2>
         {showcase.items.filter(p => p.categoryId !== selectedId).slice(0, 5).map(p => {

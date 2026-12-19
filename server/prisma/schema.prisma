@@ -44,9 +44,13 @@ model User {
   role         String   @default("CUSTOMER")
   createdAt    DateTime @default(now())
   orders       Order[]
+  sessionHash  String? @unique
+  googleSub    String? @unique
+  sessionUntil DateTime?
 }
 
 model Order {
+  paymentRef String? @unique
   id        Int         @id @default(autoincrement())
   userId    Int
   user      User        @relation(fields: [userId], references: [id])

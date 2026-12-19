@@ -3,11 +3,13 @@ import type { ErrorRequestHandler } from "express";
 import cors from "cors";
 import productsRouter from './routes/products.routes.js'
 import categoriesRouter from "./routes/categories.routes.js";
+import customerRouter from "./routes/customer.routes.js";
 
 const app = express();
 
 app.use(cors());
 app.use(express.json());
+app.use("/api/customer", customerRouter);
 app.use("/api/products", productsRouter)
 app.use("/api/categories", categoriesRouter);
 
@@ -23,7 +25,7 @@ const handleError: ErrorRequestHandler = (error, req, res, next) => {
         return;
     }
     console.error(req.method, req.path, error instanceof Error ? error.name : "Unexpected error");
-    res.status(500).json({ error: "Internal server error" });
+    res.status(status === 503 || status === 502 ? status : 500).json({ error: "Service unavailable" });
 };
 app.use(handleError);
 

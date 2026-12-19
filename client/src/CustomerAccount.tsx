@@ -1,0 +1,141 @@
+import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { GoogleSignIn } from './GoogleSignIn'
+import { api, RegistrationRequired, type User } from './customerApi'
+import './CustomerAccount.css'
+
+type AccountProps = {
+  user: User | null
+  onUser: (user: User | null) => void
+  open: boolean
+  setOpen: (open: boolean) => void
+}
+
+function AuthDialog({ onSuccess, onDismiss }: { onSuccess: (user: User) => void; onDismiss: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null)
+  const [register, setRegister] = useState(false)
+  const [notice, setNotice] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+
+  useEffect(() => { dialog.current?.showModal() }, [])
+
+  async function authenticate(method: 'login' | 'register' | 'google', body: object) {
+    if (busy || !dialog.current?.open) return
+    setBusy(true)
+    setError('')
+    setNotice('')
+    try {
+      const user = await api<User>(method, body)
+      dialog.current?.close()
+      onSuccess(user)
+    } catch (err) {
+      if (err instanceof RegistrationRequired) {
+        setRegister(true)
+        setNotice('Аккаунт с этой почтой не найден. Подтвердите регистрацию.')
+      } else {
+        setError(err instanceof Error ? err.message : 'Не удалось войти.')
+      }
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault()
+    const data = Object.fromEntries(new FormData(event.currentTarget))
+    void authenticate(register ? 'register' : 'login', data)
+  }
+
+  return (
+    <dialog ref={dialog} className="authDialog" aria-labelledby="authTitle" onClose={onDismiss}
+      onCancel={event => { if (busy) event.preventDefault() }}
+      onClick={event => { if (!busy && event.target === event.currentTarget) dialog.current?.close() }}>
+      <div className="authContent">
+        <button className="dismissAuth" disabled={busy} aria-label="Закрыть" onClick={() => dialog.current?.close()}>×</button>
+        <h2 id="authTitle">{register ? 'Регистрация' : 'Вход в аккаунт'}</h2>
+        <form onSubmit={submit}>
+          <label>Электронная почта
+            <input type="email" name="email" autoComplete="username" placeholder="name@example.com"
+              required maxLength={254} readOnly={busy}/>
+          </label>
+          <label>Пароль
+            <input type="password" name="password" required minLength={10} maxLength={128} readOnly={busy}
+              autoComplete={register ? 'new-password' : 'current-password'} placeholder="От 10 символов"/>
+          </label>
+          {notice && <div role="status">{notice}</div>}
+          {error && <div role="alert">{error}</div>}
+          <button className="primary" disabled={busy}>{register ? 'Зарегистрироваться' : 'Войти'}</button>
+        </form>
+        <button className="switchAuth" disabled={busy} onClick={() => {
+          setRegister(!register)
+          setError('')
+          setNotice('')
+        }}>{register ? 'Уже есть аккаунт? Войти' : 'Создать аккаунт'}</button>
+        <div className="googleLabel">или через Google</div>
+        <div className="googleButton" inert={busy}>
+          <GoogleSignIn onCredential={credential => void authenticate('google', { credential })}/>
+        </div>
+      </div>
+    </dialog>
+  )
+}
+
+export function CustomerAccount({ user, onUser, open, setOpen }: AccountProps) {
+  const [loading, setLoading] = useState(true)
+  const [error, setError] = useState('')
+  const [leaving, setLeaving] = useState(false)
+  useEffect(() => {
+    let active = true
+    queueMicrotask(async () => {
+      if (!active) return
+      try {
+        const session = await api<User | null>('me')
+        if (active) onUser(session)
+      } catch {
+        if (active) setError('Не удалось проверить вход.')
+      } finally {
+        if (active) setLoading(false)
+      }
+    })
+    return () => { active = false }
+  }, [onUser])
+
+  async function signOut() {
+    setLeaving(true)
+    try {
+      await api('logout', {})
+      onUser(null)
+      setError('')
+    } catch {
+      setError('Ошибка выхода. Повторите попытку.')
+    } finally {
+      setLeaving(false)
+    }
+  }
+
+  if (user) {
+    const initials = user.name.trim().split(/\s+/).slice(0, 2).map(word => word[0]).join('').toUpperCase()
+    return <div className="account">
+      <button className="avatar signedIn" popoverTarget="accountMenu" aria-label={'Профиль ' + user.name}>
+        {initials || user.email[0].toUpperCase()}
+      </button>
+      <div id="accountMenu" popover="auto">
+        <strong>{user.name}</strong>
+        <div>{user.email}</div>
+        <button disabled={leaving} onClick={signOut}>Выйти</button>
+        {error && <p role="alert">{error}</p>}
+      </div>
+    </div>
+  }
+
+  return <div className="account">
+    {error && <small role="alert">{error}</small>}
+    <button className="avatar" aria-label="Войти в аккаунт" aria-haspopup="dialog"
+      disabled={loading} onClick={() => setOpen(true)}><span aria-hidden="true"/></button>
+    {open && !loading && <AuthDialog onDismiss={() => setOpen(false)} onSuccess={buyer => {
+      setOpen(false)
+      setError('')
+      onUser(buyer)
+    }}/>}
+  </div>
+}
