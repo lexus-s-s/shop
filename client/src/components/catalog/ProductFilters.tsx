@@ -1,4 +1,4 @@
-import { t } from './language'
+import { t } from '../../language'
 import { useMemo, useState } from 'react'
 import { descriptionFilters } from './descriptionFilters'
 import './ProductFilters.css'

@@ -1,4 +1,4 @@
-import { language, t } from './language'
+import { language, t } from '../../language'
 import { useEffect, useRef, useState } from 'react'
 
 type GoogleIdentity = {

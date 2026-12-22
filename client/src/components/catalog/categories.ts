@@ -1,4 +1,4 @@
-import { t } from './language'
+import { t } from '../../language'
 export type Category = {
   id: number
   name: string

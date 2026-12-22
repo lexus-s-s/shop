@@ -1,4 +1,4 @@
-import { t } from './language'
+import { t } from '../../language'
 import { useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { categoryLabel, type Category, type CategoryIndex } from './categories'

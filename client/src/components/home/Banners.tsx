@@ -1,6 +1,6 @@
-import { t } from './language'
+import { t } from '../../language'
 import { useEffect, useRef, useState } from 'react'
-import type { Category } from './categories'
+import type { Category } from '../catalog/categories'
 import './Banners.css'
 
 const banners = [

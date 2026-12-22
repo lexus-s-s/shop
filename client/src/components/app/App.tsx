@@ -1,19 +1,25 @@
-import { chooseLanguage, language, t } from './language'
-import { catalogUk } from '../../shared/catalog-uk'
+import { chooseLanguage, language, t } from '../../language'
+import { catalogUk } from '../../../../shared/catalog-uk'
 
 import { useEffect, useMemo, useRef, useState } from 'react'
 import './App.css'
-import { Banners } from './Banners'
-import { ProductFilters, type Product, type ProductFilter } from './ProductFilters'
-import { CustomerCheckout } from './CustomerCheckout'
-import { CustomerAccount } from './CustomerAccount'
-import type { User } from './customerApi'
+import { Banners } from '../home/Banners'
+import { ProductFilters, type Product, type ProductFilter } from '../catalog/ProductFilters'
+import { CustomerCheckout } from '../checkout/CustomerCheckout'
+import { CustomerAccount } from '../account/CustomerAccount'
+import type { User } from '../../customerApi'
 
-import { CategoryTree } from './CategoryTree'
-import { categoryLabel, categoryPath, indexCategories, type Category, type CategoryIndex } from './categories'
+import { CategoryTree } from '../catalog/CategoryTree'
+import { categoryLabel, categoryPath, indexCategories, type Category, type CategoryIndex } from '../catalog/categories'
 
 function displayName(product: Product, locale = language) {
   return locale === 'uk' ? catalogUk[product.name]?.[0] ?? product.name : product.name
+}
+
+function stockStatus(stock: number) {
+  if (stock <= 0) return t('Out of stock')
+  if (stock <= 25) return t('Almost sold out')
+  return t('In stock')
 }
 
 type Page = { items: Product[]; total: number }
@@ -101,6 +107,8 @@ function App() {
   const [selection, setSelection] = useState<number | null | 'home'>('home')
   const [query, search] = useState('')
   const [draft, type] = useState('')
+  const [suggestionsOpen, setSuggestionsOpen] = useState(false)
+  const [suggestionQuery, setSuggestionQuery] = useState('')
   const [page, paginate] = useState(1)
   const [filter, setFilter] = useState<ProductFilter | null>(null)
   const [priceOrder, setPriceOrder] = useState('asc')
@@ -114,9 +122,25 @@ function App() {
   const selectedId = home ? null : selection
   const path = categoryPath(index, selectedId)
   const current = path.at(-1)
+  const matchingCategories = draft.trim() ? (categories.data ?? []).filter(category =>
+    categoryLabel(category).toLocaleLowerCase().includes(draft.trim().toLocaleLowerCase())
+  ).slice(0, 5) : []
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSuggestionQuery(draft.trim()), 250)
+    return () => window.clearTimeout(timer)
+  }, [draft])
+  const suggestionParams = new URLSearchParams({ search: suggestionQuery, pageSize: '6' })
+  const suggestions = useResource<Page>(suggestionQuery && suggestionQuery === draft.trim()
+    ? 'products?' + suggestionParams : null)
   const leaf = current && !index.children.has(current.id) ? current : undefined
   const featured = useResource<{ items: Product[] }>('products/featured')
   const showcase = useMemo(() => buildShowcase(featured.data?.items ?? [], index), [featured.data, index])
+  const suggestedCategories = new Map<number, Product>()
+  for (const product of showcase.items) {
+    if (product.categoryId !== selectedId && !suggestedCategories.has(product.categoryId)) {
+      suggestedCategories.set(product.categoryId, product)
+    }
+  }
   const limit = 16
   const params = new URLSearchParams({ page: String(page), pageSize: String(limit) })
   if (selectedId !== null) params.set('categoryId', String(selectedId))
@@ -154,6 +178,13 @@ function App() {
     window.scrollTo(0, 0)
   }
 
+  function selectCategory(category: Category) {
+    search('')
+    type('')
+    setSuggestionsOpen(false)
+    select(category.id)
+  }
+
   function add(p: Product, amount = 1) {
     cart(current => {
       const quantity = Math.min(p.stock, Math.max(0, (current.find(l => l.product.id === p.id)?.quantity ?? 0) + amount))
@@ -175,15 +206,44 @@ function App() {
         <button className="brand" aria-label={t("VoltMarket home")} onClick={() => select('home')}>Volt<span>Market</span></button>
         <CategoryTree index={index} path={path} onSelect={select}
           loading={!categories.data} failed={categories.failed} onRetry={categories.reload}/>
-        <form className="search" role="search" onSubmit={event => {
+        <form className="search" role="search" onBlur={event => {
+          if (!event.currentTarget.contains(event.relatedTarget)) setSuggestionsOpen(false)
+        }} onKeyDown={event => {
+          if (event.key === 'Escape') setSuggestionsOpen(false)
+        }} onSubmit={event => {
           event.preventDefault()
+          const category = matchingCategories.find(item =>
+            categoryLabel(item).toLocaleLowerCase() === draft.trim().toLocaleLowerCase())
+          if (category) {
+            selectCategory(category)
+            return
+          }
+          setSuggestionsOpen(false)
           search(draft.trim())
           select(selectedId)
         }}>
           <input aria-label={t("Search products")} maxLength={100} type="search"
             placeholder={current ? t('Search in ') + label : t('Search products')}
-            value={draft} onChange={e => type(e.target.value)}/>
-          <button aria-label={t("Search")}/>
+            autoComplete="off" aria-expanded={suggestionsOpen && !!draft.trim()}
+            aria-controls="search-suggestions"
+            value={draft} onFocus={() => setSuggestionsOpen(true)}
+            onChange={e => { type(e.target.value); setSuggestionsOpen(true) }}/>
+          <button className="searchSubmit" aria-label={t("Search")}/>
+          {suggestionsOpen && !!draft.trim() && (matchingCategories.length > 0 || !!suggestions.data?.items.length) &&
+            <div id="search-suggestions" className="searchSuggestions">
+              {matchingCategories.length > 0 && <div className="searchGroup">{t('Categories')}</div>}
+              {matchingCategories.map(category => <button type="button" className="searchSuggestion" key={'category-' + category.id}
+                onClick={() => selectCategory(category)}>
+                <span className="suggestionCategoryIcon" aria-hidden="true">▦</span>
+                <span>{categoryPath(index, category.id).map(categoryLabel).join(' › ')}</span>
+              </button>)}
+              {!!suggestions.data?.items.length && <div className="searchGroup">{t('Products')}</div>}
+              {suggestions.data?.items.map(product => <button type="button" className="searchSuggestion" key={product.id}
+                onClick={() => { setSuggestionsOpen(false); open(product.id) }}>
+                {product.imageUrl ? <img src={product.imageUrl} alt="" /> : <span className="suggestionImage" aria-hidden="true"/>}
+                <span>{displayName(product)}<small>{money(product.priceCents)}</small></span>
+              </button>)}
+            </div>}
         </form>
         <CustomerAccount user={user} onUser={setUser} open={authOpen} setOpen={setAuthOpen}/>
         <button className="cartShortcut" aria-haspopup="dialog" aria-controls="cart" aria-label={t('Cart · ') + count}
@@ -252,9 +312,9 @@ function App() {
           )}
         </div>
       </section>
-      {showcase.items.length > 0 && <section className="suggestions">
+      {suggestedCategories.size > 0 && <section className="suggestions">
         <h2>{t("More categories")}</h2>
-        {showcase.items.filter(p => p.categoryId !== selectedId).slice(0, 5).map(p => {
+        {Array.from(suggestedCategories.values()).slice(0, 5).map(p => {
           const category = index.byId.get(p.categoryId)
           return category && <button className="suggest" key={category.id} onClick={() => select(category.id)}>
             <img src={p.imageUrl ?? undefined} alt="" loading="lazy"/>{categoryLabel(category)}<span>→</span>
@@ -289,7 +349,7 @@ function App() {
       <a href={language === 'uk' ? '/privacy.html#uk' : '/privacy.html'}>{t("Privacy Policy")}</a>
       <a href={language === 'uk' ? '/terms.html#uk' : '/terms.html'}>{t("Terms of Service")}</a>
     </div></footer>
-    {detail !== null && <dialog ref={dialog} onClose={() => open(null)}><button className="close" aria-label={t("Close")} onClick={() => dialog.current?.close()}>×</button>{detailError ? <p role="alert">{t("Could not load product details.")}</p> : !item ? <Skeleton count={1}/> : <><img className="detailPic" src={item.imageUrl ?? undefined} alt=""/><h2>{displayName(item)}</h2><p>{language === 'uk' ? catalogUk[item.name]?.[1] ?? item.description : item.description}</p><p>{t("In stock: ")}{item.stock}</p><b>{money(item.priceCents)}</b> <button className="primary" disabled={!item.stock} onClick={() => add(item)}>{t("Add to cart")}</button></>}</dialog>}
+    {detail !== null && <dialog ref={dialog} onClose={() => open(null)}><button className="close" aria-label={t("Close")} onClick={() => dialog.current?.close()}>×</button>{detailError ? <p role="alert">{t("Could not load product details.")}</p> : !item ? <Skeleton count={1}/> : <><img className="detailPic" src={item.imageUrl ?? undefined} alt=""/><h2>{displayName(item)}</h2><p>{language === 'uk' ? catalogUk[item.name]?.[1] ?? item.description : item.description}</p><p>{stockStatus(item.stock)}</p><b>{money(item.priceCents)}</b> <button className="primary" disabled={!item.stock} onClick={() => add(item)}>{t("Add to cart")}</button></>}</dialog>}
   </div>
 }
 export default App

@@ -9,6 +9,7 @@ export function chooseLanguage(next: Language) {
 document.documentElement.lang = language
 if (language === 'en') document.title = 'VoltMarket — Online store'
 const ukrainian: Record<string, string> = {
+  "Products": "Товари",
   "Test checkout — no real charge": "Тестова оплата без списання коштів",
   "Black": "Чорний",
   "White": "Білий",
@@ -230,7 +231,9 @@ const ukrainian: Record<string, string> = {
   "Previous": "Назад",
   "Next": "Далі",
   "Close": "Закрити",
-  "In stock: ": "У наявності: ",
+  "In stock": "У наявності",
+  "Almost sold out": "Майже розпродано",
+  "Out of stock": "Немає в наявності",
   "Could not load product details.": "Не вдалося завантажити картку товару.",
   "Payment, delivery and returns": "Оплата, доставка та повернення",
   "Privacy Policy": "Політика конфіденційності",

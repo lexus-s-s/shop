@@ -1,6 +1,6 @@
-import { t } from './language'
+import { t } from '../../language'
 import { useEffect, useRef, useState } from 'react'
-import { api } from './customerApi'
+import { api } from '../../customerApi'
 
 type Order = { id: number; ref: string; cents: number; status: 'PENDING' | 'PAID' | 'FAILED' }
 type Item = { productId: number; quantity: number }

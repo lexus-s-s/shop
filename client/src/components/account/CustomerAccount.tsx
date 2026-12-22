@@ -1,7 +1,7 @@
-import { language, t } from './language'
+import { language, t } from '../../language'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { GoogleSignIn } from './GoogleSignIn'
-import { api, RegistrationRequired, type User } from './customerApi'
+import { api, RegistrationRequired, type User } from '../../customerApi'
 import './CustomerAccount.css'
 
 type AccountProps = {
