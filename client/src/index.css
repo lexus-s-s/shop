@@ -1,1 +1,44 @@
-*{box-sizing:border-box}body{margin:0;min-width:1160px;background:#f4f7fb;color:#152137;font:15px/1.45 "Segoe UI",Arial,sans-serif}button,input{font:inherit}button,a{cursor:pointer}button{color:inherit;border:0;background:none}button:disabled{cursor:default;opacity:.45}button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #3c91fd;outline-offset:2px}h1,h2,h3,p{margin:0}button:hover:not(:disabled){filter:brightness(.93)}img{object-fit:contain}
+* { box-sizing: border-box; }
+
+:root {
+  --pine: #203b33;
+  --ink: #1c342d;
+  --leaf: #19613e;
+  --lime: #c4e594;
+  --mist: #e8efdc;
+  --paper: #f6f6ed;
+  --line: #dce2d5;
+  --muted: #586b60;
+  --gutter: clamp(14px, 4vw, 64px);
+  --content: 1460px;
+  font: 16px/1.45 "Segoe UI", Arial, sans-serif;
+  color: var(--ink);
+  background: var(--paper);
+  scroll-padding-top: 124px;
+}
+
+body, h1, h2, h3, p { margin: 0; }
+body:has(dialog[open]) { overflow: hidden; }
+button, input { font: inherit; color: inherit; min-width: 0; }
+button { cursor: pointer; border: 0; background: none; padding: 0; }
+button:disabled { cursor: default; opacity: .45; }
+button:focus-visible, input:focus-visible, summary:focus-visible {
+  outline: 3px solid #75ae47;
+  outline-offset: 2px;
+}
+img { object-fit: contain; }
+h1, h2 { font-size: clamp(24px, 2.2vw, 34px); letter-spacing: -.04em; line-height: 1.17; }
+dialog {
+  color: var(--ink);
+  width: 480px;
+  max-width: calc(100% - 24px);
+  max-height: 90dvh;
+  padding: clamp(18px, 3vw, 30px);
+  border-radius: 20px;
+  border: 0;
+  overflow-wrap: anywhere;
+  overscroll-behavior: contain;
+}
+dialog::backdrop { background: #132b23a6; backdrop-filter: blur(4px); }
+dialog p { margin: 12px 0; }
+dialog h2 { font-size: 24px; }

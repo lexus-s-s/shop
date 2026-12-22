@@ -1,0 +1,139 @@
+.withFilters {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(264px, 23vw, 320px);
+  column-gap: clamp(16px, 2vw, 30px);
+  align-items: start;
+}
+.withFilters .catalogPath, .withFilters .shelfHeading { grid-column: 1 / -1; }
+.withFilters .productResults { grid-column: 1; grid-row: 3; }
+.priceSort { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
+.priceSort select {
+  min-height: 44px;
+  padding: 8px 12px;
+  font: inherit;
+  color: var(--ink);
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+.withFilters .tiles { grid-template-columns: repeat(auto-fill, minmax(min(100%, 205px), 1fr)); }
+.filters {
+  grid-column: 2;
+  grid-row: 3;
+  position: sticky;
+  top: 94px;
+  min-width: 0;
+}
+.filterToggle { display: none; }
+#filterForm {
+  background: white;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  max-height: max(264px, 100dvh - 222px);
+  overflow-y: auto;
+  padding: 0 18px;
+  scrollbar-width: thin;
+}
+.filterHeading {
+  padding: 16px 0;
+  font-size: 21px;
+  font-weight: 650;
+  letter-spacing: -.03em;
+}
+.filters b {
+  background: var(--lime);
+  color: var(--ink);
+  border-radius: 20px;
+  font-size: 14px;
+  padding: 2px 8px;
+  margin-left: 6px;
+}
+.filters fieldset { border: 0; margin: 0; padding: 0 0 10px; min-width: 0; }
+.filters fieldset .filterRange { margin-bottom: 6px; }
+.filters legend, .filters summary { font-weight: 600; padding: 0; }
+.filters details { border-top: 1px solid var(--line); }
+.filters summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding-block: 14px;
+  cursor: pointer;
+}
+.filters summary::after, .filterToggle::after {
+  content: '';
+  width: 7px;
+  height: 7px;
+  margin: 0 4px 4px 10px;
+  border-right: 2px solid;
+  border-bottom: 2px solid;
+  transform: rotate(45deg);
+}
+.filters details[open] summary::after, .filterToggle[aria-expanded=true]::after {
+  transform: rotate(225deg);
+  margin-bottom: -3px;
+}
+.filters details[open] { padding-bottom: 12px; }
+.filterRange { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.filters label { display: block; font-size: 14px; color: var(--muted); margin-block: 6px; min-width: 0; }
+.filters input:not([type=checkbox]), .filters select {
+  display: block;
+  width: 100%;
+  font-size: 16px;
+  margin-top: 4px;
+  background: white;
+  color: var(--ink);
+  border: 1px solid #cad5c6;
+  border-radius: 9px;
+  padding: 9px;
+}
+.filters label:has([type=checkbox]) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 0;
+  min-height: 36px;
+  font-size: 15px;
+  color: var(--ink);
+  cursor: pointer;
+}
+.filters input[type=checkbox] { margin: 0; height: 18px; flex: 0 0 18px; accent-color: var(--leaf); }
+.filters small { margin-left: auto; color: var(--muted); }
+.filterActions {
+  position: sticky;
+  bottom: 0;
+  background: white;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  border-top: 1px solid var(--line);
+  padding: 14px 0;
+}
+.filterActions [role=alert] { font-size: 14px; color: #982d20; }
+.filterActions button { min-height: 44px; font-size: 15px; }
+.filterActions button[type=reset] { color: var(--leaf); }
+
+@media (max-width: 52rem), (max-height: 28rem) {
+  .withFilters { display: block; }
+  .filters { position: static; margin-bottom: 16px; }
+  .filterHeading { display: none; }
+  .filterToggle {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 10px 16px;
+    background: var(--mist);
+    border: 1px solid #cddac6;
+    border-radius: 12px;
+    font-weight: 600;
+    margin-left: auto;
+  }
+  .filterToggle[aria-expanded=false] + #filterForm { display: none; }
+  #filterForm { max-height: none; overflow: visible; padding-top: 14px; margin-top: 10px; }
+  .filters label:has([type=checkbox]) { min-height: 44px; }
+  .withFilters .tiles { grid-template-columns: repeat(auto-fill, minmax(min(100%, 174px), 1fr)); }
+}
+@media (max-width: 32rem) {
+  .withFilters .tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

@@ -1,3 +1,4 @@
+import { t } from './language'
 import { useRef, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { categoryLabel, type Category, type CategoryIndex } from './categories'
@@ -38,10 +39,12 @@ export function CategoryTree({ index, path, onSelect, loading, failed, onRetry }
           <li key={child.id}>
             {index.children.has(child.id) ? (
               <details open={path.some(c => c.id === child.id)}
-                onMouseEnter={event => { event.currentTarget.open = true }}>
+                onPointerEnter={event => {
+                  if (event.pointerType === 'mouse') event.currentTarget.open = true
+                }}>
                 <summary>{categoryLabel(child)}</summary>
                 <button className="showGroup" onClick={() => apply(child.id)}>
-                  Все товары группы «{categoryLabel(child)}»
+                  {t("Shop all")} {categoryLabel(child)}
                 </button>
                 {renderChildren(child)}
               </details>
@@ -61,7 +64,7 @@ export function CategoryTree({ index, path, onSelect, loading, failed, onRetry }
     <>
       <button className={selected ? 'categoryTrigger active' : 'categoryTrigger'}
         aria-haspopup="dialog" aria-expanded={isOpen} aria-controls="categoryMenu" onClick={openMenu}>
-        <span className="menuBars" aria-hidden="true"/>Категории
+        <span className="menuBars" aria-hidden="true"/>{t("Catalog")}
       </button>
       {createPortal(
         <dialog ref={dialog} id="categoryMenu" className="categoryMenu" aria-labelledby="categoryTitle"
@@ -70,20 +73,20 @@ export function CategoryTree({ index, path, onSelect, loading, failed, onRetry }
             if (event.target === event.currentTarget) dialog.current?.close()
           }}>
           <div className="menuHeader">
-            <h2 id="categoryTitle">Категории</h2>
-            <button className="allProducts" onClick={() => apply(null)}>Все товары</button>
-            <button className="menuClose" aria-label="Закрыть категории"
+            <h2 id="categoryTitle">{t("Categories")}</h2>
+            <button className="allProducts" onClick={() => apply(null)}>{t("All products")}</button>
+            <button className="menuClose" aria-label={t("Close categories")}
               onClick={() => dialog.current?.close()}>×</button>
           </div>
           {isOpen && <div className="menuBody">
             {failed ? (
-              <div role="alert">Не удалось загрузить категории. <button onClick={onRetry}>Повторить</button></div>
+              <div role="alert">{t("Could not load categories.")} <button onClick={onRetry}>{t("Try again")}</button></div>
             ) : loading ? (
-              <div className="skeleton categoryLoading" role="status" aria-label="Загрузка категорий">
+              <div className="skeleton categoryLoading" role="status" aria-label={t("Loading categories")}>
                 <i/><i/><i/><i/>
               </div>
             ) : roots.length === 0 ? (
-              <p>Пока нет категорий.</p>
+              <p>{t("No categories yet.")}</p>
             ) : (
               <>
                 <ul className="rootCategories">
@@ -103,7 +106,7 @@ export function CategoryTree({ index, path, onSelect, loading, failed, onRetry }
                 </ul>
                 {root && <section className="categoryPanel" key={root.id} aria-label={categoryLabel(root)}>
                   <h3>{categoryLabel(root)}</h3>
-                  <button className="showGroup" onClick={() => apply(root.id)}>Все товары раздела →</button>
+                  <button className="showGroup" onClick={() => apply(root.id)}>{t("Shop this category →")}</button>
                   {index.children.has(root.id) && renderChildren(root)}
                 </section>}
               </>

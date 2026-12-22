@@ -1,3 +1,4 @@
+import { language, t } from './language'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { GoogleSignIn } from './GoogleSignIn'
 import { api, RegistrationRequired, type User } from './customerApi'
@@ -31,9 +32,9 @@ function AuthDialog({ onSuccess, onDismiss }: { onSuccess: (user: User) => void;
     } catch (err) {
       if (err instanceof RegistrationRequired) {
         setRegister(true)
-        setNotice('Аккаунт с этой почтой не найден. Подтвердите регистрацию.')
+        setNotice(t('No account was found for this email. Select Create account to register.'))
       } else {
-        setError(err instanceof Error ? err.message : 'Не удалось войти.')
+        setError(err instanceof Error ? err.message : t('Sign-in failed.'))
       }
     } finally {
       setBusy(false)
@@ -51,27 +52,28 @@ function AuthDialog({ onSuccess, onDismiss }: { onSuccess: (user: User) => void;
       onCancel={event => { if (busy) event.preventDefault() }}
       onClick={event => { if (!busy && event.target === event.currentTarget) dialog.current?.close() }}>
       <div className="authContent">
-        <button className="dismissAuth" disabled={busy} aria-label="Закрыть" onClick={() => dialog.current?.close()}>×</button>
-        <h2 id="authTitle">{register ? 'Регистрация' : 'Вход в аккаунт'}</h2>
+        <button className="dismissAuth" disabled={busy} aria-label={t("Close")} onClick={() => dialog.current?.close()}>×</button>
+        <h2 id="authTitle">{register ? t('Create an account') : t('Sign in')}</h2>
         <form onSubmit={submit}>
-          <label>Электронная почта
+          <label>{t("Email")}
             <input type="email" name="email" autoComplete="username" placeholder="name@example.com"
               required maxLength={254} readOnly={busy}/>
           </label>
-          <label>Пароль
+          <label>{t("Password")}
             <input type="password" name="password" required minLength={10} maxLength={128} readOnly={busy}
-              autoComplete={register ? 'new-password' : 'current-password'} placeholder="От 10 символов"/>
+              autoComplete={register ? 'new-password' : 'current-password'} placeholder={t("At least 10 characters")}/>
           </label>
           {notice && <div role="status">{notice}</div>}
           {error && <div role="alert">{error}</div>}
-          <button className="primary" disabled={busy}>{register ? 'Зарегистрироваться' : 'Войти'}</button>
+          <button className="primary" disabled={busy}>{register ? t('Create account') : t('Sign in')}</button>
         </form>
         <button className="switchAuth" disabled={busy} onClick={() => {
           setRegister(!register)
           setError('')
           setNotice('')
-        }}>{register ? 'Уже есть аккаунт? Войти' : 'Создать аккаунт'}</button>
-        <div className="googleLabel">или через Google</div>
+        }}>{register ? t('Already have an account? Sign in') : t('Create an account')}</button>
+        <div className="googleLabel">{t("or continue with Google")}</div>
+        <p><a href={language === 'uk' ? '/privacy.html#uk' : '/privacy.html'}>{t("Privacy Policy")}</a> · <a href={language === 'uk' ? '/terms.html#uk' : '/terms.html'}>{t("Terms of Service")}</a></p>
         <div className="googleButton" inert={busy}>
           <GoogleSignIn onCredential={credential => void authenticate('google', { credential })}/>
         </div>
@@ -92,7 +94,7 @@ export function CustomerAccount({ user, onUser, open, setOpen }: AccountProps) {
         const session = await api<User | null>('me')
         if (active) onUser(session)
       } catch {
-        if (active) setError('Не удалось проверить вход.')
+        if (active) setError(t('Could not check your sign-in status.'))
       } finally {
         if (active) setLoading(false)
       }
@@ -107,7 +109,7 @@ export function CustomerAccount({ user, onUser, open, setOpen }: AccountProps) {
       onUser(null)
       setError('')
     } catch {
-      setError('Ошибка выхода. Повторите попытку.')
+      setError(t('Could not sign out. Please try again.'))
     } finally {
       setLeaving(false)
     }
@@ -116,13 +118,13 @@ export function CustomerAccount({ user, onUser, open, setOpen }: AccountProps) {
   if (user) {
     const initials = user.name.trim().split(/\s+/).slice(0, 2).map(word => word[0]).join('').toUpperCase()
     return <div className="account">
-      <button className="avatar signedIn" popoverTarget="accountMenu" aria-label={'Профиль ' + user.name}>
+      <button className="avatar signedIn" popoverTarget="accountMenu" aria-label={t('Profile for ') + user.name}>
         {initials || user.email[0].toUpperCase()}
       </button>
       <div id="accountMenu" popover="auto">
         <strong>{user.name}</strong>
         <div>{user.email}</div>
-        <button disabled={leaving} onClick={signOut}>Выйти</button>
+        <button disabled={leaving} onClick={signOut}>{t("Sign out")}</button>
         {error && <p role="alert">{error}</p>}
       </div>
     </div>
@@ -130,7 +132,7 @@ export function CustomerAccount({ user, onUser, open, setOpen }: AccountProps) {
 
   return <div className="account">
     {error && <small role="alert">{error}</small>}
-    <button className="avatar" aria-label="Войти в аккаунт" aria-haspopup="dialog"
+    <button className="avatar" aria-label={t("Sign in to your account")} aria-haspopup="dialog"
       disabled={loading} onClick={() => setOpen(true)}><span aria-hidden="true"/></button>
     {open && !loading && <AuthDialog onDismiss={() => setOpen(false)} onSuccess={buyer => {
       setOpen(false)

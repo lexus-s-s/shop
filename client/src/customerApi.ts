@@ -1,3 +1,4 @@
+import { t } from './language'
 export type User = { id: number; name: string; email: string }
 export class RegistrationRequired extends Error {}
 
@@ -9,20 +10,20 @@ export async function api<T>(path: string, body?: unknown): Promise<T> {
     if (path === 'login' && res.status === 401) {
       const { code } = await res.json()
       if (code === 'REGISTRATION_REQUIRED') throw new RegistrationRequired()
-      throw new Error('Проверьте пароль или войдите через Google.')
+      throw new Error(t('Check your password or sign in with Google.'))
     }
     if (path === 'google') {
-      if (res.status === 409) throw new Error('Этот email уже зарегистрирован. Войдите с паролем.')
-      throw new Error('Не удалось подтвердить вход через Google. Попробуйте ещё раз.')
+      if (res.status === 409) throw new Error(t('This email is already registered. Sign in with your password.'))
+      throw new Error(t('Google sign-in could not be verified. Please try again.'))
     }
     const messages: Record<number, string> = {
-      400: 'Проверьте введённые данные.', 401: 'Проверьте email и пароль или войдите снова.',
-      403: 'Адрес магазина не совпадает с SHOP_ORIGIN. Откройте магазин по настроенному адресу.',
-      502: 'LiqPay не подтвердил результат. Проверьте статус этого заказа перед повторной оплатой.',
-      409: path === 'register' ? 'Этот email уже зарегистрирован.' : 'Проверьте доступность товаров и статус заказа.',
-      503: 'Добавьте тестовые ключи LiqPay в server/.env и перезапустите backend.',
+      400: t('Check the details you entered.'), 401: t('Check your email and password or sign in again.'),
+      403: t('The store address does not match SHOP_ORIGIN. Open the configured store address.'),
+      502: t('LiqPay did not confirm the payment. Check your order status before paying again.'),
+      409: path === 'register' ? t('This email is already registered.') : t('Check product availability and order status.'),
+      503: t('Add the LiqPay test keys to server/.env and restart the server.'),
     }
-    throw new Error(messages[res.status] ?? 'Сервис временно недоступен. Попробуйте ещё раз.')
+    throw new Error(messages[res.status] ?? t('Service temporarily unavailable. Please try again.'))
   }
   return res.json()
 }

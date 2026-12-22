@@ -1,0 +1,5 @@
+body { margin: 0; background: #f6f6ed; color: #203b33; font: 17px/1.65 system-ui, sans-serif; }
+main { max-width: 720px; margin: auto; background: white; padding: clamp(20px, 5vw, 64px); }
+h1, h2 { line-height: 1.2; }
+section { margin-top: 3rem; padding-top: 1rem; border-top: 1px solid #cad5c6; }
+a { color: #19613e; }

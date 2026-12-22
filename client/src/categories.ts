@@ -1,3 +1,4 @@
+import { t } from './language'
 export type Category = {
   id: number
   name: string
@@ -5,20 +6,18 @@ export type Category = {
   parentId: number | null
 }
 
-const translations: Record<string, string> = {
-  beauty: 'Макияж', fragrances: 'Парфюмерия', furniture: 'Мебель',
-  groceries: 'Продукты', 'home decoration': 'Декор', 'kitchen accessories': 'Для кухни',
-  laptops: 'Ноутбуки', smartphones: 'Смартфоны', tablets: 'Планшеты',
-  'mobile accessories': 'Аксессуары', 'skin care': 'Уход за кожей',
-  motorcycle: 'Мотоциклы', vehicle: 'Автомобили', 'sports accessories': 'Спортинвентарь',
-  sunglasses: 'Солнцезащитные очки', tops: 'Топы', 'mens shirts': 'Рубашки',
-  'mens shoes': 'Мужская обувь', 'mens watches': 'Мужские часы',
-  'womens dresses': 'Платья', 'womens bags': 'Сумки', 'womens jewellery': 'Украшения',
-  'womens shoes': 'Женская обувь', 'womens watches': 'Женские часы',
+const labels: Record<string, string> = {
+  men: 'Men', women: 'Women', 'men-clothing': 'Clothing', 'women-clothing': 'Clothing',
+  'men-shoes': 'Shoes', 'women-shoes': 'Shoes', 'men-accessories': 'Accessories', 'women-accessories': 'Accessories',
+  'beauty-care': 'Beauty & personal care', transport: 'Transport & sports', beauty: 'Makeup',
+  'mens-shirts': 'Men’s shirts', 'mens-shoes': 'Men’s shoes', 'mens-watches': 'Men’s watches',
+  'womens-bags': 'Women’s bags', 'womens-dresses': 'Women’s dresses', 'womens-jewellery': 'Women’s jewelry',
+  'womens-shoes': 'Women’s shoes', 'womens-watches': 'Women’s watches', vehicle: 'Vehicles', motorcycle: 'Motorcycles',
 }
 
 export function categoryLabel(category: Category) {
-  return Object.hasOwn(translations, category.name) ? translations[category.name] : category.name
+  const label = category.slug.replaceAll('-', ' ')
+  return t(labels[category.slug] ?? label.charAt(0).toUpperCase() + label.slice(1))
 }
 
 export function indexCategories(categories: Category[]) {

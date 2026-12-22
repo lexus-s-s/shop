@@ -1,20 +1,8 @@
-.layout {
-  grid-template-columns: 226px minmax(0, 1fr) 260px;
-}
-
-.categoryTrigger {
-  gap: 16px;
-}
-
 .menuBars {
   width: 16px;
   height: 12px;
   border-block: 2px solid;
   background: linear-gradient(currentColor, currentColor) center / 100% 2px no-repeat;
-}
-
-body:has(.categoryMenu[open]) {
-  overflow: hidden;
 }
 
 .categoryMenu {
@@ -23,13 +11,8 @@ body:has(.categoryMenu[open]) {
   padding: 0;
   border: 1px solid #ffffffb8;
   border-radius: 18px;
-  background: rgb(248 251 255 / 88%);
-  backdrop-filter: blur(22px) saturate(135%);
-  box-shadow: 0 22px 75px #05162f40;
-}
-
-.categoryMenu::backdrop {
-  background: rgb(9 27 52 / 40%);
+  background: var(--paper);
+  box-shadow: 0 22px 75px #112b2133;
 }
 
 .menuHeader {
@@ -37,7 +20,7 @@ body:has(.categoryMenu[open]) {
   align-items: center;
   gap: 22px;
   padding: 16px 22px 16px 28px;
-  border-bottom: 1px solid #cdd9e5;
+  border-bottom: 1px solid var(--line);
 }
 
 .menuHeader h2 {
@@ -68,7 +51,7 @@ body:has(.categoryMenu[open]) {
 
 .menuBody .rootCategories {
   flex: 0 0 292px;
-  border-right: 1px solid #cedbea;
+  border-right: 1px solid var(--line);
   padding: 14px;
   overflow-y: auto;
 }
@@ -111,12 +94,12 @@ body:has(.categoryMenu[open]) {
 .menuBody li > button:hover,
 .subcategories summary:hover,
 .menuBody [aria-current="true"] {
-  background: #dcecff;
-  color: #075abc;
+  background: var(--mist);
+  color: var(--leaf);
 }
 
 .rootCategories button[aria-pressed="true"] {
-  background: #086ae4;
+  background: var(--pine);
   color: white;
 }
 
@@ -135,7 +118,7 @@ body:has(.categoryMenu[open]) {
 }
 
 .subcategories details[open] > summary {
-  color: #075abc;
+  color: var(--leaf);
 }
 
 .categoryMenu .subcategories {
@@ -144,7 +127,7 @@ body:has(.categoryMenu[open]) {
 
 .categoryPanel > .subcategories {
   padding-top: 10px;
-  border-top: 1px solid #cdd9e5;
+  border-top: 1px solid var(--line);
 }
 
 .subcategories details {
@@ -153,14 +136,14 @@ body:has(.categoryMenu[open]) {
 
 .subcategories .subcategories {
   margin: 0 0 4px 16px;
-  border-left: 2px solid #bbd5f7;
+  border-left: 2px solid var(--line);
   padding-left: 6px;
 }
 
 .allProducts,
 .showGroup,
 .menuBody [role="alert"] button {
-  color: #075abc;
+  color: var(--leaf);
   font-weight: 600;
 }
 
@@ -198,12 +181,12 @@ details .showGroup {
   align-items: center;
   gap: 8px;
   margin-bottom: 12px;
-  color: #586b84;
+  color: var(--muted);
   font-size: 14px;
 }
 
 .catalogPath button {
-  color: #075abc;
+  color: var(--leaf);
   padding: 0;
 }
 
@@ -214,12 +197,27 @@ details .showGroup {
 .catalogPath span::before {
   content: '›';
   margin-right: 8px;
-  color: #8395ad;
+  color: var(--muted);
 }
 
 .shelf .resultCount {
   font-size: 15px;
-  color: #5a6d83;
+  color: var(--muted);
   margin-left: 10px;
   font-weight: 500;
+}
+
+@media (max-width: 36rem) {
+  .menuHeader { gap: 8px; padding: 12px; flex-wrap: wrap; }
+  .menuHeader h2 { font-size: 21px; }
+  .menuBody { flex-direction: column; height: min(540px, 65dvh); }
+  .menuBody .rootCategories {
+    flex: 0 1 auto;
+    max-height: 42%;
+    border: 0;
+    border-bottom: 1px solid var(--line);
+    padding: 8px;
+  }
+  .menuBody .rootCategories:only-child { max-height: 100%; }
+  .categoryPanel { padding: 14px; }
 }

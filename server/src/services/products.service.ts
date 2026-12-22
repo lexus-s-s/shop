@@ -1,4 +1,5 @@
 import { prisma } from "../lib/prisma.js"
+import { catalogUk } from "../../../shared/catalog-uk.js";
 type CategoryNode = { id: number, parentId: number | null }
 
 const publicProductFields = {
@@ -69,7 +70,10 @@ async function getProducts(
 
     }
     const where = {
-        ...(search ? { name: { contains: search } } : {}),
+        ...(search ? { OR: [
+            { name: { contains: search } },
+            { name: { in: Object.keys(catalogUk).filter(name => catalogUk[name]?.[0].toLowerCase().includes(search.toLowerCase())) } },
+        ] } : {}),
         ...(ids ? { categoryId: { in: ids } } : {}),
 
     }

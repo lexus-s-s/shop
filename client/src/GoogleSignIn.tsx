@@ -1,3 +1,4 @@
+import { language, t } from './language'
 import { useEffect, useRef, useState } from 'react'
 
 type GoogleIdentity = {
@@ -24,6 +25,7 @@ function loadGoogle() {
 }
 
 export function GoogleSignIn({ onCredential }: { onCredential: (value: string) => void }) {
+  const locale = language
   const container = useRef<HTMLDivElement>(null)
   const callback = useRef(onCredential)
   const [message, setMessage] = useState('')
@@ -37,7 +39,7 @@ export function GoogleSignIn({ onCredential }: { onCredential: (value: string) =
       const { clientId } = await result.json()
       if (!active) return
       if (!clientId) {
-        setMessage('Вход через Google пока не настроен.')
+        setMessage(t('Google sign-in has not been configured yet.'))
         return
       }
       await loadGoogle()
@@ -49,15 +51,15 @@ export function GoogleSignIn({ onCredential }: { onCredential: (value: string) =
         identity.initialize({ client_id: clientId, callback: r => handleSignIn?.(r.credential) })
         initializedClient = clientId
       }
-      identity.renderButton(container.current, { type: 'icon', shape: 'circle', size: 'large', theme: 'outline', locale: 'ru' })
+      identity.renderButton(container.current, { type: 'icon', shape: 'circle', size: 'large', theme: 'outline', locale })
       setMessage('')
     }
-    queueMicrotask(() => { if (active) setup().catch(() => { if (active) setMessage('Не удалось загрузить вход через Google.') }) })
+    queueMicrotask(() => { if (active) setup().catch(() => { if (active) setMessage(t('Could not load Google sign-in.')) }) })
     return () => {
       active = false
       handleSignIn = undefined
     }
-  }, [attempt])
+  }, [attempt, locale])
   return <div><div ref={container}/>{message && <small>{message} <button type="button"
-    onClick={() => retry(n => n + 1)}>Повторить</button></small>}</div>
+    onClick={() => retry(n => n + 1)}>{t("Try again")}</button></small>}</div>
 }
