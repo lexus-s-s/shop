@@ -1,0 +1,9 @@
+**/.env
+**/.env.*
+**/*.db
+**/*.db-*
+**/node_modules
+**/dist
+**/coverage
+**/.vitest
+server/generated

@@ -62,11 +62,12 @@ async function getProducts(
     page: number,
     pageSize: number,
     search: string | undefined,
-    categoryId: number | undefined
+    categoryId: number | undefined,
+    categories?: CategoryNode[]
 ) {
     let ids: number[] | undefined
     if (categoryId !== undefined) {
-        ids = await getCategoryIds(categoryId);
+        ids = categories ? categoryFilter(categories, categoryId) : await getCategoryIds(categoryId);
 
     }
     const where = {
@@ -93,3 +94,11 @@ async function getProducts(
     return { items, total };
 }
 export default getProducts
+
+// Leaf-category filters and sorting operate on all products in that category.
+export async function getLeafProducts(categoryId: number) {
+    const items = await prisma.product.findMany({
+        where: { categoryId }, select: publicProductFields, orderBy: { id: "asc" },
+    });
+    return { items, total: items.length };
+}

@@ -1,27 +1,32 @@
 import { t } from './language'
-export type User = { id: number; name: string; email: string }
-export class RegistrationRequired extends Error {}
+export type User = { id: number; name: string; email: string; role?: 'CUSTOMER' | 'DEMO' }
+export class SessionExpired extends Error {}
 
 export async function api<T>(path: string, body?: unknown): Promise<T> {
-  const res = await fetch('/api/customer/' + path, body === undefined ? {} : {
+  const options: RequestInit = body === undefined ? {} : {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
-  })
+  }
+  if (path.endsWith('/sandbox-pay')) {
+    options.keepalive = true
+    options.cache = 'no-store'
+    options.mode = 'same-origin'
+  }
+  const res = await fetch('/api/customer/' + path, options)
   if (!res.ok) {
-    if (path === 'login' && res.status === 401) {
-      const { code } = await res.json()
-      if (code === 'REGISTRATION_REQUIRED') throw new RegistrationRequired()
-      throw new Error(t('Check your password or sign in with Google.'))
+    if (res.status === 401 && (path === 'orders' || path.startsWith('orders/'))) {
+      throw new SessionExpired(t('Your session expired. Sign in again.'))
     }
+    if (res.status === 429) throw new Error(t('Too many requests. Please try again later.'))
+    if (path === 'login' && res.status === 401) throw new Error(t('Check your email and password or sign in with Google.'))
     if (path === 'google') {
       if (res.status === 409) throw new Error(t('This email is already registered. Sign in with your password.'))
       throw new Error(t('Google sign-in could not be verified. Please try again.'))
     }
     const messages: Record<number, string> = {
       400: t('Check the details you entered.'), 401: t('Check your email and password or sign in again.'),
-      403: t('The store address does not match SHOP_ORIGIN. Open the configured store address.'),
+      403: t('Access denied. Open the store homepage and try again.'),
       502: t('LiqPay did not confirm the payment. Check your order status before paying again.'),
       409: path === 'register' ? t('This email is already registered.') : t('Check product availability and order status.'),
-      503: t('Add the LiqPay test keys to server/.env and restart the server.'),
     }
     throw new Error(messages[res.status] ?? t('Service temporarily unavailable. Please try again.'))
   }

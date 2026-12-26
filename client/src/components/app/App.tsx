@@ -1,7 +1,7 @@
 import { chooseLanguage, language, t } from '../../language'
 import { catalogUk } from '../../../../shared/catalog-uk'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import './App.css'
 import { Banners } from '../home/Banners'
 import { ProductFilters, type Product, type ProductFilter } from '../catalog/ProductFilters'
@@ -16,6 +16,16 @@ function displayName(product: Product, locale = language) {
   return locale === 'uk' ? catalogUk[product.name]?.[0] ?? product.name : product.name
 }
 
+const catalogThumbnail = /^https:\/\/cdn\.dummyjson\.com\/product-images\/([a-z0-9-]+)\/([a-z0-9][a-z0-9&.'-]*)\/thumbnail\.webp$/
+
+function ProductImage({ src, className, loading }: { src: string | null; className?: string; loading?: 'lazy' }) {
+  const local = src?.replace(catalogThumbnail, '/products/$1/$2.webp')
+  return <img className={className} src={local} loading={loading} alt="" onError={event => {
+    // A newly imported product may not have a bundled thumbnail yet.
+    if (src && event.currentTarget.getAttribute('src') !== src) event.currentTarget.src = src
+  }}/>
+}
+
 function stockStatus(stock: number) {
   if (stock <= 0) return t('Out of stock')
   if (stock <= 25) return t('Almost sold out')
@@ -23,6 +33,13 @@ function stockStatus(stock: number) {
 }
 
 type Page = { items: Product[]; total: number }
+type CatalogView = {
+  categories: Category[]
+  featured: Product[]
+  catalog: Page | null
+  suggestions: Page | null
+  item: Product | null
+}
 type Line = { product: Product; quantity: number }
 const money = (cents: number) => (cents / 100).toLocaleString(language, { style: 'currency', currency: 'USD' })
 function buildShowcase(products: Product[], index: CategoryIndex) {
@@ -52,58 +69,70 @@ function buildShowcase(products: Product[], index: CategoryIndex) {
   return { items, shortcuts }
 }
 
-async function read<T>(path: string, signal: AbortSignal): Promise<T> {
-  const response = await fetch('/api/' + path, { signal })
-  if (!response.ok) throw new Error(String(response.status))
-  return response.json()
-}
-
 function Skeleton({ count = 4 }: { count?: number }) {
   return <div role="status" aria-label={t("Loading products")} className="tiles">{Array.from({ length: count }, (_, i) =>
     <div key={i} className="tile skeleton"><i/><b/><b/></div>)}</div>
 }
 
-async function readCategory(path: string, signal: AbortSignal): Promise<Page> {
-  const { items, total } = await read<Page>(path, signal)
-  for (let page = 2; items.length < total; page++) {
-    const next = await read<Page>(path + '&page=' + page, signal)
-    if (!next.items.length) break
-    items.push(...next.items)
-  }
-  return { items, total: items.length }
-}
+const catalogRefreshMs = 10_000
 
-function useResource<T>(path: string | null, load: (path: string, signal: AbortSignal) => Promise<T> = read) {
-  const [result, setResult] = useState<{ path: string; data?: T }>()
+function useCatalogView(selection: number | null | 'home', page: number, search: string, suggest: string, detail: number | null) {
+  const [result, setResult] = useState<{ listQuery: string; suggest: string; detail: number | null; data: CatalogView }>()
+  const [failedPath, setFailedPath] = useState<string>()
   const [attempt, retry] = useState(0)
+  const params = new URLSearchParams()
+  if (selection !== 'home') {
+    const leaf = typeof selection === 'number' && result && !result.data.categories.some(c => c.parentId === selection)
+    params.set('page', leaf ? '1' : String(page))
+    if (selection !== null) params.set('categoryId', String(selection))
+    if (search && !leaf) params.set('search', search)
+  }
+  const listQuery = params.toString()
+  if (suggest) params.set('suggest', suggest)
+  if (detail !== null) params.set('detail', String(detail))
+  const path = '/api/products/view' + (params.size ? '?' + params : '')
   useEffect(() => {
-    if (!path) return
     const controller = new AbortController()
     const { signal } = controller
-    // StrictMode can clean up this effect before the microtask runs.
-    queueMicrotask(async () => {
-      if (signal.aborted) return
+    let loading = false
+    async function refresh() {
+      if (signal.aborted || loading) return
+      loading = true
       try {
-        const data = await load(path, signal)
-        if (!signal.aborted) setResult({ path, data })
+        const response = await fetch(path, { signal, cache: 'no-store' })
+        if (!response.ok) throw new Error(String(response.status))
+        const data: CatalogView = await response.json()
+        if (!signal.aborted) {
+          setResult({ listQuery, suggest, detail, data })
+          setFailedPath(undefined)
+        }
       } catch {
-        if (!signal.aborted) setResult({ path })
+        if (!signal.aborted) setFailedPath(path)
+      } finally {
+        loading = false
       }
-    })
-    return () => controller.abort()
-  }, [path, attempt, load])
+    }
+    queueMicrotask(refresh)
+    const timer = window.setInterval(refresh, catalogRefreshMs)
+    return () => {
+      window.clearInterval(timer)
+      controller.abort()
+    }
+  }, [path, listQuery, suggest, detail, attempt])
 
   return {
-    data: result?.path === path ? result?.data : undefined,
-    failed: result?.path === path && result?.data === undefined,
-    reload: () => { setResult(undefined); retry(n => n + 1) },
+    categories: result?.data.categories,
+    featured: result?.data.featured,
+    catalog: result?.listQuery === listQuery ? result.data.catalog : undefined,
+    suggestions: result?.suggest === suggest ? result.data.suggestions : undefined,
+    item: result?.detail === detail ? result.data.item : undefined,
+    failed: failedPath === path,
+    reload: () => { setFailedPath(undefined); retry(n => n + 1) },
   }
 }
 
 function App() {
   const [locale, setLocale] = useState(language)
-  const categories = useResource<Category[]>('categories')
-  const index = useMemo(() => indexCategories(categories.data ?? []), [categories.data])
   const [selection, setSelection] = useState<number | null | 'home'>('home')
   const [query, search] = useState('')
   const [draft, type] = useState('')
@@ -114,55 +143,59 @@ function App() {
   const [priceOrder, setPriceOrder] = useState('asc')
   const [lines, cart] = useState<Line[]>([])
   const [user, setUser] = useState<User | null>(null)
+  const [expired, setExpired] = useState(false)
+  const updateUser = useCallback((next: User | null) => {
+    setExpired(false)
+    setUser(next)
+  }, [])
+  const expireSession = useCallback(() => {
+    setExpired(true)
+    setUser(null)
+  }, [])
   const [authOpen, setAuthOpen] = useState(false)
   const [detail, open] = useState<number | null>(null)
   const dialog = useRef<HTMLDialogElement>(null)
   const cartDialog = useRef<HTMLDialogElement>(null)
   const home = selection === 'home'
   const selectedId = home ? null : selection
+  const limit = 16
+  const suggest = suggestionsOpen && suggestionQuery === draft.trim() ? suggestionQuery : ''
+  const view = useCatalogView(selection, page, query, suggest, detail)
+  const { categories, featured, catalog, suggestions, item } = view
+  const index = useMemo(() => indexCategories(categories ?? []), [categories])
   const path = categoryPath(index, selectedId)
   const current = path.at(-1)
-  const matchingCategories = draft.trim() ? (categories.data ?? []).filter(category =>
+  const matchingCategories = draft.trim() ? (categories ?? []).filter(category =>
     categoryLabel(category).toLocaleLowerCase().includes(draft.trim().toLocaleLowerCase())
   ).slice(0, 5) : []
   useEffect(() => {
     const timer = window.setTimeout(() => setSuggestionQuery(draft.trim()), 250)
     return () => window.clearTimeout(timer)
   }, [draft])
-  const suggestionParams = new URLSearchParams({ search: suggestionQuery, pageSize: '6' })
-  const suggestions = useResource<Page>(suggestionQuery && suggestionQuery === draft.trim()
-    ? 'products?' + suggestionParams : null)
   const leaf = current && !index.children.has(current.id) ? current : undefined
-  const featured = useResource<{ items: Product[] }>('products/featured')
-  const showcase = useMemo(() => buildShowcase(featured.data?.items ?? [], index), [featured.data, index])
+  const showcase = useMemo(() => buildShowcase(featured ?? [], index), [featured, index])
   const suggestedCategories = new Map<number, Product>()
   for (const product of showcase.items) {
     if (product.categoryId !== selectedId && !suggestedCategories.has(product.categoryId)) {
       suggestedCategories.set(product.categoryId, product)
     }
   }
-  const limit = 16
-  const params = new URLSearchParams({ page: String(page), pageSize: String(limit) })
-  if (selectedId !== null) params.set('categoryId', String(selectedId))
-  if (query) params.set('search', query)
-  const catalog = useResource<Page>(home ? null : leaf
-    ? 'products?categoryId=' + leaf.id + '&pageSize=100'
-    : 'products?' + params, leaf ? readCategory : read)
   const results = useMemo(() => {
-    if (!leaf || !catalog.data) return catalog.data
+    if (!leaf || !catalog) return catalog
     const term = query.toLowerCase()
-    const matches = catalog.data.items.filter(item =>
+    const matches = catalog.items.filter(item =>
       (item.name.toLowerCase().includes(term) || displayName(item, locale).toLowerCase().includes(term)) && (!filter || filter(item)))
     matches.sort((a, b) => priceOrder === 'asc' ? a.priceCents - b.priceCents : b.priceCents - a.priceCents)
     return { items: matches.slice((page - 1) * limit, page * limit), total: matches.length }
-  }, [leaf, catalog.data, query, filter, priceOrder, page, locale])
+  }, [leaf, catalog, query, filter, priceOrder, page, locale])
+  if (results) {
+    const lastPage = Math.max(1, Math.ceil(results.total / limit))
+    if (page > lastPage) paginate(lastPage)
+  }
   const data = home
-    ? (featured.data && categories.data && { items: showcase.items, total: showcase.items.length })
+    ? (featured && { items: showcase.items, total: showcase.items.length })
     : results
-  const request = home ? (categories.failed ? categories : featured) : catalog
-  const { data: item, failed: detailError } = useResource<Product>(
-    detail === null ? null : 'products/' + detail
-  )
+  const detailError = item === null || (!item && view.failed)
   useEffect(() => {
     if (detail !== null) dialog.current?.showModal()
   }, [detail])
@@ -193,19 +226,48 @@ function App() {
       return current.map(l => l.product.id === p.id ? { product: p, quantity } : l)
     })
   }
+
+  async function addFromPreview(product: Product) {
+    const preview = dialog.current
+    if (!preview?.open || preview.classList.contains('closing')) return
+    add(product)
+    preview.classList.add('closing')
+    await Promise.allSettled(preview.getAnimations().map(animation => animation.finished))
+    preview.close()
+  }
+
+  const atStockLimit = item && (lines.find(line => line.product.id === item.id)?.quantity ?? 0) >= item.stock
+
   function tile(p: Product) {
     return <article className="tile" key={p.id}><button className="product" onClick={() => open(p.id)}>
-      {p.imageUrl && <img src={p.imageUrl} alt="" loading="lazy"/>}<strong>{displayName(p)}</strong></button>
+      {p.imageUrl && <ProductImage src={p.imageUrl} loading="lazy"/>}<strong>{displayName(p)}</strong></button>
       <div className="price"><b>{money(p.priceCents)}</b><button disabled={!p.stock} aria-label={t('Add to cart: ') + displayName(p)} onClick={() => add(p)}>＋</button></div></article>
   }
   const count = lines.reduce((n,l) => n + l.quantity, 0)
+  const previousCount = useRef(count)
+  const cartButton = useRef<HTMLButtonElement>(null)
+  useEffect(() => {
+    const increased = count > previousCount.current
+    previousCount.current = count
+    if (!increased || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+
+    const pulse = cartButton.current?.animate([
+      { transform: 'scale(1)', easing: 'ease-out' },
+      { transform: 'scale(1.1)', offset: 0.4, easing: 'ease-in-out' },
+      { transform: 'scale(1)' },
+    ], { duration: 340, delay: dialog.current?.open ? 180 : 0 })
+    return () => pulse?.cancel()
+  }, [count])
+
   const label = current ? categoryLabel(current) : t('All products')
   return <div className="layout">
     <header>
       <nav aria-label={t("Store navigation")}>
-        <button className="brand" aria-label={t("VoltMarket home")} onClick={() => select('home')}>Volt<span>Market</span></button>
+        <button className="brand" aria-label={t("Catix home")} onClick={() => select('home')}>
+          <img src="/catix.png" alt=""/>Cat<span>ix</span>
+        </button>
         <CategoryTree index={index} path={path} onSelect={select}
-          loading={!categories.data} failed={categories.failed} onRetry={categories.reload}/>
+          loading={!categories} failed={view.failed && !categories} onRetry={view.reload}/>
         <form className="search" role="search" onBlur={event => {
           if (!event.currentTarget.contains(event.relatedTarget)) setSuggestionsOpen(false)
         }} onKeyDown={event => {
@@ -229,7 +291,7 @@ function App() {
             value={draft} onFocus={() => setSuggestionsOpen(true)}
             onChange={e => { type(e.target.value); setSuggestionsOpen(true) }}/>
           <button className="searchSubmit" aria-label={t("Search")}/>
-          {suggestionsOpen && !!draft.trim() && (matchingCategories.length > 0 || !!suggestions.data?.items.length) &&
+          {suggestionsOpen && !!draft.trim() && (matchingCategories.length > 0 || !!suggestions?.items.length) &&
             <div id="search-suggestions" className="searchSuggestions">
               {matchingCategories.length > 0 && <div className="searchGroup">{t('Categories')}</div>}
               {matchingCategories.map(category => <button type="button" className="searchSuggestion" key={'category-' + category.id}
@@ -237,16 +299,16 @@ function App() {
                 <span className="suggestionCategoryIcon" aria-hidden="true">▦</span>
                 <span>{categoryPath(index, category.id).map(categoryLabel).join(' › ')}</span>
               </button>)}
-              {!!suggestions.data?.items.length && <div className="searchGroup">{t('Products')}</div>}
-              {suggestions.data?.items.map(product => <button type="button" className="searchSuggestion" key={product.id}
+              {!!suggestions?.items.length && <div className="searchGroup">{t('Products')}</div>}
+              {suggestions?.items.map(product => <button type="button" className="searchSuggestion" key={product.id}
                 onClick={() => { setSuggestionsOpen(false); open(product.id) }}>
-                {product.imageUrl ? <img src={product.imageUrl} alt="" /> : <span className="suggestionImage" aria-hidden="true"/>}
+                {product.imageUrl ? <ProductImage src={product.imageUrl}/> : <span className="suggestionImage" aria-hidden="true"/>}
                 <span>{displayName(product)}<small>{money(product.priceCents)}</small></span>
               </button>)}
             </div>}
         </form>
-        <CustomerAccount user={user} onUser={setUser} open={authOpen} setOpen={setAuthOpen}/>
-        <button className="cartShortcut" aria-haspopup="dialog" aria-controls="cart" aria-label={t('Cart · ') + count}
+        <CustomerAccount user={user} onUser={updateUser} open={authOpen} setOpen={setAuthOpen}/>
+        <button ref={cartButton} className="cartShortcut" aria-haspopup="dialog" aria-controls="cart" aria-label={t('Cart · ') + count}
           onClick={() => cartDialog.current?.showModal()}>
           <span className="bag" aria-hidden="true"/><span className="cartLabel">{t("Cart")}</span><b>{count}</b>
         </button>
@@ -254,18 +316,18 @@ function App() {
     </header>
     <main>
       {home && <>
-        <Banners categories={categories.data ?? []} onSelect={select}/>
+        <Banners categories={categories ?? []} onSelect={select}/>
         <div className="quick">
           {showcase.shortcuts.map(({ category, image }) =>
             <button key={category.id} onClick={() => select(category.id)}>
               <span aria-hidden="true">
-                {image ? <img src={image} alt=""/> : categoryLabel(category).charAt(0)}
+                {image ? <ProductImage src={image}/> : categoryLabel(category).charAt(0)}
               </span>
               {categoryLabel(category)}
             </button>)}
         </div>
       </>}
-      <section className={leaf && catalog.data?.items.length ? 'shelf withFilters' : 'shelf'}>
+      <section className={leaf && catalog?.items.length ? 'shelf withFilters' : 'shelf'}>
         {current && <div className="catalogPath">
           <button onClick={() => select(null)}>{t("All products")}</button>
           {path.map(c => <span key={c.id}>{c.id === current.id ? label :
@@ -277,14 +339,14 @@ function App() {
           </h1>
           {home && <button className="browseAll" onClick={() => select(null)}>{t("All products →")}</button>}
         </div>
-        {leaf && catalog.data && catalog.data.items.length > 0 &&
-          <ProductFilters key={leaf.id} slug={leaf.slug} items={catalog.data.items} onApply={next => {
+        {leaf && catalog && catalog.items.length > 0 &&
+          <ProductFilters key={leaf.id} slug={leaf.slug} items={catalog.items} onApply={next => {
             setFilter(() => next)
             paginate(1)
             window.scrollTo(0, 0)
           }}/>}
         <div className="productResults">
-          {leaf && !!catalog.data?.items.length && <label className="priceSort">
+          {leaf && !!catalog?.items.length && <label className="priceSort">
             {t("Sort by")}
             <select value={priceOrder} onChange={event => {
               setPriceOrder(event.target.value)
@@ -294,8 +356,8 @@ function App() {
               <option value="desc">{t("Price: high to low")}</option>
             </select>
           </label>}
-          {request.failed ? (
-            <p role="alert">{t("Could not load the catalog.")} <button onClick={request.reload}>{t("Try again")}</button></p>
+          {view.failed && !data ? (
+            <p role="alert">{t("Could not load the catalog.")} <button onClick={view.reload}>{t("Try again")}</button></p>
           ) : !data ? <Skeleton/> : data.total === 0 ? <p>{t("No products found.")}</p> : (
             <>
               <div className="tiles">{data.items.slice(0, home ? 8 : limit).map(tile)}</div>
@@ -317,7 +379,7 @@ function App() {
         {Array.from(suggestedCategories.values()).slice(0, 5).map(p => {
           const category = index.byId.get(p.categoryId)
           return category && <button className="suggest" key={category.id} onClick={() => select(category.id)}>
-            <img src={p.imageUrl ?? undefined} alt="" loading="lazy"/>{categoryLabel(category)}<span>→</span>
+            <ProductImage src={p.imageUrl} loading="lazy"/>{categoryLabel(category)}<span>→</span>
           </button>
         })}
       </section>}
@@ -328,17 +390,18 @@ function App() {
         <button className="close" aria-label={t("Close cart")} onClick={() => cartDialog.current?.close()}>×</button>
       </div>
       {!count && <p className="empty">{t("Your cart is empty. Use the ＋ button to add an item.")}</p>}
-      {lines.map(({product:p,quantity:q}) => <div className="line" key={p.id}><img src={p.imageUrl ?? undefined} alt=""/><div><strong>{displayName(p)}</strong><p>{money(p.priceCents)}</p><button aria-label={t('Decrease quantity: ')+displayName(p)} onClick={() => add(p,-1)}>−</button> {q} <button disabled={q>=p.stock} aria-label={t('Increase quantity: ')+displayName(p)} onClick={() => add(p)}>＋</button></div></div>)}
+      {lines.map(({product:p,quantity:q}) => <div className="line" key={p.id}><ProductImage src={p.imageUrl}/><div><strong>{displayName(p)}</strong><p>{money(p.priceCents)}</p><button aria-label={t('Decrease quantity: ')+displayName(p)} onClick={() => add(p,-1)}>−</button> {q} <button disabled={q>=p.stock} aria-label={t('Increase quantity: ')+displayName(p)} onClick={() => add(p)}>＋</button></div></div>)}
       <div className="sum">{t("Total")} <b>{money(lines.reduce((sum,l) => sum+l.quantity*l.product.priceCents,0))}</b></div>
-      {user ? <CustomerCheckout key={user.id}
+      {expired && <p role="alert">{t('Your session expired. Sign in again.')}</p>}
+      {user ? <CustomerCheckout key={user.id} onSessionExpired={expireSession}
         items={lines.map(l => ({ productId: l.product.id, quantity: l.quantity }))}
         onOrdered={submitted => cart(current => current.map(line => {
           const ordered = submitted.find(item => item.productId === line.product.id)
           return { ...line, quantity: line.quantity - (ordered?.quantity ?? 0) }
         }).filter(line => line.quantity > 0))}/>
-        : count > 0 && <button className="cartLogin" onClick={() => setAuthOpen(true)}>{t("Sign in to check out")}</button>}
+        : (count > 0 || expired) && <button className="cartLogin" onClick={() => setAuthOpen(true)}>{t("Sign in to check out")}</button>}
     </dialog>
-    <footer><b>VoltMarket</b><div className="storeLinks">
+    <footer><b className="brand"><img src="/catix.png" alt=""/>Cat<span>ix</span></b><div className="storeLinks">
       <button lang={locale === 'uk' ? 'en' : 'uk'} onClick={() => {
         const next = locale === 'uk' ? 'en' : 'uk'
         chooseLanguage(next)
@@ -349,7 +412,19 @@ function App() {
       <a href={language === 'uk' ? '/privacy.html#uk' : '/privacy.html'}>{t("Privacy Policy")}</a>
       <a href={language === 'uk' ? '/terms.html#uk' : '/terms.html'}>{t("Terms of Service")}</a>
     </div></footer>
-    {detail !== null && <dialog ref={dialog} onClose={() => open(null)}><button className="close" aria-label={t("Close")} onClick={() => dialog.current?.close()}>×</button>{detailError ? <p role="alert">{t("Could not load product details.")}</p> : !item ? <Skeleton count={1}/> : <><img className="detailPic" src={item.imageUrl ?? undefined} alt=""/><h2>{displayName(item)}</h2><p>{language === 'uk' ? catalogUk[item.name]?.[1] ?? item.description : item.description}</p><p>{stockStatus(item.stock)}</p><b>{money(item.priceCents)}</b> <button className="primary" disabled={!item.stock} onClick={() => add(item)}>{t("Add to cart")}</button></>}</dialog>}
+    {detail !== null && <dialog ref={dialog} className="productPreview" onClose={() => open(null)}>
+      <button className="close" aria-label={t("Close")} onClick={() => dialog.current?.close()}>×</button>
+      {detailError ? <p role="alert">{t("Could not load product details.")}</p> : !item ? <Skeleton count={1}/> : <>
+        <ProductImage className="detailPic" src={item.imageUrl}/>
+        <h2>{displayName(item)}</h2>
+        <p className="productDescription">{language === 'uk' ? catalogUk[item.name]?.[1] ?? item.description : item.description}</p>
+        <p>{stockStatus(item.stock)}</p>
+        <b>{money(item.priceCents)}</b>{' '}
+        <button className="primary" disabled={!!atStockLimit} onClick={() => addFromPreview(item)}>
+          {t("Add to cart")}
+        </button>
+      </>}
+    </dialog>}
   </div>
 }
 export default App

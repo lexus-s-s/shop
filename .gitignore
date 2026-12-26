@@ -9,6 +9,7 @@ build/
 .env
 .env.*
 !.env.example
+.vercel/
 
 # Logs
 logs/
@@ -36,3 +37,6 @@ coverage/
 
 # DB
 *.db
+*.db-wal
+*.db-shm
+*.db-journal

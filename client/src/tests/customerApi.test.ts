@@ -1,9 +1,23 @@
 import { describe, expect, test, vi } from 'vitest'
-import { api, RegistrationRequired, type User } from '../customerApi'
+import { api, SessionExpired, type User } from '../customerApi'
 
 const user: User = { id: 7, name: 'Demo Buyer', email: 'buyer@example.test' }
 
 describe('customerApi', () => {
+  test('the payment POST may finish during page navigation and is restricted to the store origin', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({ status: 'PAID' }))
+    await api('orders/demo/sandbox-pay', {})
+    expect(fetch).toHaveBeenCalledExactlyOnceWith('/api/customer/orders/demo/sandbox-pay', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
+      mode: 'same-origin', cache: 'no-store', keepalive: true,
+    })
+  })
+
+  test.each(['orders', 'orders/demo/status'])('signals an expired session on %s without parsing a body', async path => {
+    vi.mocked(fetch).mockResolvedValueOnce(new Response(null, { status: 401 }))
+    await expect(api(path)).rejects.toBeInstanceOf(SessionExpired)
+  })
+
   test('returns the current user from a successful GET request', async () => {
     vi.mocked(fetch).mockResolvedValueOnce(Response.json(user))
 
@@ -27,7 +41,7 @@ describe('customerApi', () => {
   test.each([
     [500, 'Service temporarily unavailable. Please try again.'],
     [502, 'LiqPay did not confirm the payment. Check your order status before paying again.'],
-    [503, 'Add the LiqPay test keys to server/.env and restart the server.'],
+    [503, 'Service temporarily unavailable. Please try again.'],
   ])('reports the appropriate message for HTTP %i', async (status, message) => {
     vi.mocked(fetch).mockResolvedValueOnce(new Response(null, { status }))
 
@@ -59,31 +73,20 @@ describe('customerApi', () => {
     await expect(api('login', { email: user.email })).rejects.toThrow('Check the details you entered.')
   })
 
-  test('signals when an account must be registered', async () => {
-    vi.mocked(fetch).mockResolvedValueOnce(Response.json({ code: 'REGISTRATION_REQUIRED' }, { status: 401 }))
-
-    await expect(api('login', {})).rejects.toBeInstanceOf(RegistrationRequired)
-  })
-
-  test('reports invalid login credentials', async () => {
-    vi.mocked(fetch).mockResolvedValueOnce(Response.json({ code: 'INVALID_CREDENTIALS' }, { status: 401 }))
-
-    await expect(api('login', {})).rejects.toThrow('Check your password or sign in with Google.')
-  })
-
-  test('reports a login rejection with no error code', async () => {
-    vi.mocked(fetch).mockResolvedValueOnce(Response.json({}, { status: 401 }))
-
-    await expect(api('login', {})).rejects.toThrow('Check your password or sign in with Google.')
+  test.each(['REGISTRATION_REQUIRED', 'INVALID_CREDENTIALS', undefined])('uses a generic login error for %s', async code => {
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json({ code }, { status: 401 }))
+    await expect(api('login', {})).rejects.toThrow('Check your email and password or sign in with Google.')
   })
 
   test.each([
+    ['google', 429, 'Too many requests. Please try again later.'],
+    ['orders', 429, 'Too many requests. Please try again later.'],
     ['google', 409, 'This email is already registered. Sign in with your password.'],
     ['google', 401, 'Google sign-in could not be verified. Please try again.'],
     ['register', 409, 'This email is already registered.'],
     ['orders', 409, 'Check product availability and order status.'],
     ['me', 401, 'Check your email and password or sign in again.'],
-    ['me', 403, 'The store address does not match SHOP_ORIGIN. Open the configured store address.'],
+    ['me', 403, 'Access denied. Open the store homepage and try again.'],
   ])('handles %s HTTP %i', async (path, status, message) => {
     vi.mocked(fetch).mockResolvedValueOnce(new Response(null, { status }))
 

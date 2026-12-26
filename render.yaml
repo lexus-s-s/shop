@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: catix-api
+    runtime: node
+    plan: free
+    buildCommand: npm --prefix server ci --include=dev && DATABASE_URL=file:./generate.db npm --prefix server run build
+    startCommand: npm --prefix server start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: 24.19.0
+      - key: DATABASE_URL
+        sync: false
+      - key: TURSO_AUTH_TOKEN
+        sync: false
+      - key: SHOP_ORIGIN
+        sync: false

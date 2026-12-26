@@ -1,12 +1,32 @@
 import { t } from '../../language'
 import { useEffect, useRef, useState } from 'react'
-import { api } from '../../customerApi'
+import { api, SessionExpired } from '../../customerApi'
 
 type Order = { id: number; ref: string; cents: number; status: 'PENDING' | 'PAID' | 'FAILED' }
 type Item = { productId: number; quantity: number }
-type CheckoutProps = { items: Item[]; onOrdered: (submitted: Item[]) => void }
+type CheckoutProps = { items: Item[]; onOrdered: (submitted: Item[]) => void; onSessionExpired?: () => void }
 
-export function CustomerCheckout({ items, onOrdered }: CheckoutProps) {
+type PaymentResult = Pick<Order, 'status'>
+
+async function submitPayment(ref: string) {
+  const path = 'orders/' + ref
+  try {
+    return await api<PaymentResult>(path + '/sandbox-pay', {})
+  } catch (error) {
+    if (!(error instanceof TypeError || error instanceof SyntaxError ||
+      (error instanceof DOMException && error.name === 'AbortError'))) throw error
+    // The provider may already have received the payment. Only read its status.
+    try {
+      const result = await api<PaymentResult>(path + '/status', {})
+      if (result.status !== 'PENDING') return result
+    } catch (statusError) {
+      if (statusError instanceof SessionExpired) throw statusError
+    }
+    throw new Error(t('Payment request interrupted. Check the order status before trying again.'))
+  }
+}
+
+export function CustomerCheckout({ items, onOrdered, onSessionExpired }: CheckoutProps) {
   const [orders, setOrders] = useState<Order[]>([])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -31,21 +51,30 @@ export function CustomerCheckout({ items, onOrdered }: CheckoutProps) {
     }
     queueMicrotask(() => {
       if (!active) return
-      load().catch(() => {
+      load().catch(async error => {
         if (!active) return
+        if (error instanceof SessionExpired) return onSessionExpired?.()
         setError(t('Could not refresh the order status. Please check again.'))
-        api<Order[]>('orders').then(rows => { if (active) setOrders(rows) }).catch(() => {})
+        try {
+          const rows = await api<Order[]>('orders')
+          if (active) setOrders(rows)
+        } catch (retryError) {
+          if (active && retryError instanceof SessionExpired) onSessionExpired?.()
+        }
       })
     })
     return () => { active = false }
-  }, [])
+  }, [onSessionExpired])
 
   async function run(action: () => Promise<void>) {
     if (busy) return
     setBusy(true)
     setError('')
     try { await action() }
-    catch (e) { setError(e instanceof Error ? e.message : t('Could not complete the request.')) }
+    catch (e) {
+      if (e instanceof SessionExpired) onSessionExpired?.()
+      else setError(e instanceof Error ? e.message : t('Could not complete the request.'))
+    }
     finally { setBusy(false) }
   }
 
@@ -62,7 +91,9 @@ export function CustomerCheckout({ items, onOrdered }: CheckoutProps) {
 
   function updatePayment(order: Order, operation: 'status' | 'sandbox-pay') {
     void run(async () => {
-      const { status } = await api<Pick<Order, 'status'>>('orders/' + order.ref + '/' + operation, {})
+      const { status } = operation === 'sandbox-pay'
+        ? await submitPayment(order.ref)
+        : await api<PaymentResult>('orders/' + order.ref + '/status', {})
       setOrders(previous => previous.map(o => o.ref === order.ref ? { ...o, status } : o))
       if (status === 'PENDING') setError(t('Payment has not been confirmed yet. Check the status later.'))
     })
@@ -70,16 +101,16 @@ export function CustomerCheckout({ items, onOrdered }: CheckoutProps) {
 
   return <section className="customerArea">
       <p><img src="/liqpay.svg" alt="LiqPay" width="88"/> · {t('Test checkout — no real charge')}</p>
-      {items.length > 0 && <button className="primary" disabled={busy} onClick={createOrder}>{t("Place order")}</button>}
+      {items.length > 0 && <button type="button" className="primary" disabled={busy} onClick={createOrder}>{t("Place order")}</button>}
       {orders.length > 0 && <h3>{t("My orders")}</h3>}
       {orders.map(o => <div className="orderRow" key={o.id}>
         <strong>{t("Order #")}{o.id} · ${(o.cents / 100).toFixed(2)}</strong>
         <p>{{ PAID: t('Test payment confirmed'), FAILED: t('Payment declined'), PENDING: t('Awaiting payment') }[o.status]}</p>
         {o.status === 'PENDING' && <>
-          <button className="primary" disabled={busy} onClick={() => updatePayment(o, 'sandbox-pay')}>
+          <button type="button" className="primary" disabled={busy} onClick={() => updatePayment(o, 'sandbox-pay')}>
             {t("Pay")} {(o.cents / 100).toFixed(2)} USD · LiqPay Sandbox
           </button>
-          <button disabled={busy} onClick={() => updatePayment(o, 'status')}>{t("Check status")}</button>
+          <button type="button" disabled={busy} onClick={() => updatePayment(o, 'status')}>{t("Check status")}</button>
         </>}
       </div>)}
     {error && <p role="alert">{error}</p>}

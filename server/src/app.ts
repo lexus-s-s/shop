@@ -1,14 +1,25 @@
 import express from "express";
 import type { ErrorRequestHandler } from "express";
 import cors from "cors";
+import { shopOrigin } from "./config.js";
 import productsRouter from './routes/products.routes.js'
 import categoriesRouter from "./routes/categories.routes.js";
 import customerRouter from "./routes/customer.routes.js";
+import { paymentNotifications } from "./modules/orders/index.js";
 
 const app = express();
 
-app.use(cors());
-app.use(express.json());
+app.disable("x-powered-by");
+app.use("/api", (_req, res, next) => {
+    res.set({
+        "X-Content-Type-Options": "nosniff",
+        "X-Frame-Options": "DENY",
+        "Content-Security-Policy": "default-src 'none'; frame-ancestors 'none'; base-uri 'none'",
+    });
+    next();
+});
+app.use("/api/payments/liqpay/webhook", paymentNotifications);
+app.use(cors({ origin: [shopOrigin], methods: ["GET", "HEAD", "POST"], allowedHeaders: ["Content-Type"] }));
 app.use("/api/customer", customerRouter);
 app.use("/api/products", productsRouter)
 app.use("/api/categories", categoriesRouter);

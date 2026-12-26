@@ -1,7 +1,7 @@
 import { language, t } from '../../language'
 import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { GoogleSignIn } from './GoogleSignIn'
-import { api, RegistrationRequired, type User } from '../../customerApi'
+import { api, type User } from '../../customerApi'
 import './CustomerAccount.css'
 
 type AccountProps = {
@@ -14,28 +14,35 @@ type AccountProps = {
 function AuthDialog({ onSuccess, onDismiss }: { onSuccess: (user: User) => void; onDismiss: () => void }) {
   const dialog = useRef<HTMLDialogElement>(null)
   const [register, setRegister] = useState(false)
-  const [notice, setNotice] = useState('')
+  const [config, setConfig] = useState<{ demoEnabled: boolean; clientId?: string | null }>()
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
-  useEffect(() => { dialog.current?.showModal() }, [])
+  useEffect(() => {
+    dialog.current?.showModal()
+    const controller = new AbortController()
+    fetch('/api/customer/config', { signal: controller.signal })
+      .then(response => {
+        if (!response.ok) throw new Error('Configuration unavailable')
+        return response.json()
+      })
+      .then(setConfig)
+      .catch(() => {
+        if (!controller.signal.aborted) setConfig({ demoEnabled: false })
+      })
+    return () => controller.abort()
+  }, [])
 
-  async function authenticate(method: 'login' | 'register' | 'google', body: object) {
+  async function authenticate(method: 'login' | 'register' | 'google' | 'demo', body: object) {
     if (busy || !dialog.current?.open) return
     setBusy(true)
     setError('')
-    setNotice('')
     try {
       const user = await api<User>(method, body)
       dialog.current?.close()
       onSuccess(user)
     } catch (err) {
-      if (err instanceof RegistrationRequired) {
-        setRegister(true)
-        setNotice(t('No account was found for this email. Select Create account to register.'))
-      } else {
-        setError(err instanceof Error ? err.message : t('Sign-in failed.'))
-      }
+      setError(err instanceof Error ? err.message : t('Sign-in failed.'))
     } finally {
       setBusy(false)
     }
@@ -54,6 +61,12 @@ function AuthDialog({ onSuccess, onDismiss }: { onSuccess: (user: User) => void;
       <div className="authContent">
         <button className="dismissAuth" disabled={busy} aria-label={t("Close")} onClick={() => dialog.current?.close()}>×</button>
         <h2 id="authTitle">{register ? t('Create an account') : t('Sign in')}</h2>
+        {config?.demoEnabled && !register && <div className="demoAccess">
+          <button type="button" disabled={busy} onClick={() => void authenticate('demo', {})}>
+            {t('Try demo account')}
+          </button>
+          <small>{t('No registration. Test payments only.')}</small>
+        </div>}
         <form onSubmit={submit}>
           <label>{t("Email")}
             <input type="email" name="email" autoComplete="username" placeholder="name@example.com"
@@ -63,20 +76,18 @@ function AuthDialog({ onSuccess, onDismiss }: { onSuccess: (user: User) => void;
             <input type="password" name="password" required minLength={10} maxLength={128} readOnly={busy}
               autoComplete={register ? 'new-password' : 'current-password'} placeholder={t("At least 10 characters")}/>
           </label>
-          {notice && <div role="status">{notice}</div>}
           {error && <div role="alert">{error}</div>}
           <button className="primary" disabled={busy}>{register ? t('Create account') : t('Sign in')}</button>
         </form>
         <button className="switchAuth" disabled={busy} onClick={() => {
           setRegister(!register)
           setError('')
-          setNotice('')
         }}>{register ? t('Already have an account? Sign in') : t('Create an account')}</button>
-        <div className="googleLabel">{t("or continue with Google")}</div>
+        {config?.clientId !== null && <div className="googleLabel">{t("or continue with Google")}</div>}
         <p><a href={language === 'uk' ? '/privacy.html#uk' : '/privacy.html'}>{t("Privacy Policy")}</a> · <a href={language === 'uk' ? '/terms.html#uk' : '/terms.html'}>{t("Terms of Service")}</a></p>
-        <div className="googleButton" inert={busy}>
-          <GoogleSignIn onCredential={credential => void authenticate('google', { credential })}/>
-        </div>
+        {config?.clientId !== null && <div className="googleButton" inert={busy}>
+          {config && <GoogleSignIn clientId={config.clientId} onCredential={credential => void authenticate('google', { credential })}/>}
+        </div>}
       </div>
     </dialog>
   )
@@ -123,7 +134,7 @@ export function CustomerAccount({ user, onUser, open, setOpen }: AccountProps) {
       </button>
       <div id="accountMenu" popover="auto">
         <strong>{user.name}</strong>
-        <div>{user.email}</div>
+        <div>{user.role === 'DEMO' ? t('Demo session · 1 hour') : user.email}</div>
         <button disabled={leaving} onClick={signOut}>{t("Sign out")}</button>
         {error && <p role="alert">{error}</p>}
       </div>

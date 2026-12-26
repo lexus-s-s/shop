@@ -1,16 +1,35 @@
 export type Language = 'uk' | 'en'
-export let language: Language = localStorage.getItem('volt-language') === 'en' ? 'en' : 'uk'
+export function storedLanguage(): Language {
+  try {
+    return localStorage.getItem('volt-language') === 'en' ? 'en' : 'uk'
+  } catch {
+    return 'uk'
+  }
+}
+
+function updateDocument(next: Language) {
+  document.documentElement.lang = next
+  document.title = next === 'uk' ? 'Catix - Інтернет-магазин' : 'Catix - Online store'
+}
+
+export let language = storedLanguage()
+updateDocument(language)
+
 export function chooseLanguage(next: Language) {
   language = next
-  localStorage.setItem('volt-language', next)
-  document.documentElement.lang = next
-  document.title = next === 'uk' ? 'VoltMarket — Інтернет-магазин' : 'VoltMarket — Online store'
+  updateDocument(next)
+  try {
+    localStorage.setItem('volt-language', next)
+  } catch {
+    // The current tab can still change languages when storage is disabled.
+  }
 }
-document.documentElement.lang = language
-if (language === 'en') document.title = 'VoltMarket — Online store'
 const ukrainian: Record<string, string> = {
   "Products": "Товари",
   "Test checkout — no real charge": "Тестова оплата без списання коштів",
+  "Try demo account": "Увійти в демоакаунт",
+  "No registration. Test payments only.": "Без реєстрації. Лише тестові платежі.",
+  "Demo session · 1 hour": "Демосеанс · 1 година",
   "Black": "Чорний",
   "White": "Білий",
   "Red": "Червоний",
@@ -211,7 +230,7 @@ const ukrainian: Record<string, string> = {
   "Results for “": "Результати для «",
   "Featured products": "Рекомендовані товари",
   "Store navigation": "Навігація магазину",
-  "VoltMarket home": "Головна VoltMarket",
+  "Catix home": "Головна Catix",
   "Add to cart: ": "Додати до кошика: ",
   "Add to cart": "До кошика",
   "Decrease quantity: ": "Зменшити кількість: ",
@@ -219,6 +238,7 @@ const ukrainian: Record<string, string> = {
   "Close cart": "Закрити кошик",
   "Your cart is empty. Use the ＋ button to add an item.": "Кошик порожній. Натисніть ＋ біля товару, щоб додати його.",
   "Sign in to check out": "Увійти для оформлення",
+  "Your session expired. Sign in again.": "Сеанс завершено. Увійдіть знову.",
   "Loading products": "Завантаження товарів",
   "Sort by": "Сортувати за",
   "Price: low to high": "Від дешевих до дорогих",
@@ -282,7 +302,7 @@ const ukrainian: Record<string, string> = {
   "Profile for ": "Профіль користувача ",
   "or continue with Google": "або продовжити через Google",
   "Sign-in failed.": "Не вдалося увійти.",
-  "No account was found for this email. Select Create account to register.": "Облікового запису з цією адресою не знайдено. Натисніть «Зареєструватися».",
+  "Too many requests. Please try again later.": "Забагато запитів. Спробуйте ще раз пізніше.",
   "Could not check your sign-in status.": "Не вдалося перевірити стан входу.",
   "Could not sign out. Please try again.": "Не вдалося вийти. Спробуйте ще раз.",
   "Place order": "Оформити замовлення",
@@ -296,18 +316,18 @@ const ukrainian: Record<string, string> = {
   "Could not refresh the order status. Please check again.": "Не вдалося оновити статус замовлення. Перевірте ще раз.",
   "Could not complete the request.": "Не вдалося виконати запит.",
   "Payment has not been confirmed yet. Check the status later.": "Оплату ще не підтверджено. Перевірте статус пізніше.",
+  "Payment request interrupted. Check the order status before trying again.": "Запит на оплату перервано. Перед повторною спробою перевірте статус замовлення.",
   "Google sign-in has not been configured yet.": "Вхід через Google ще не налаштовано.",
   "Could not load Google sign-in.": "Не вдалося завантажити вхід через Google.",
-  "Check your password or sign in with Google.": "Перевірте пароль або увійдіть через Google.",
+  "Check your email and password or sign in with Google.": "Перевірте електронну адресу й пароль або увійдіть через Google.",
   "This email is already registered. Sign in with your password.": "Цю адресу вже зареєстровано. Увійдіть за допомогою пароля.",
   "Google sign-in could not be verified. Please try again.": "Не вдалося підтвердити вхід через Google. Спробуйте ще раз.",
   "Check the details you entered.": "Перевірте введені дані.",
   "Check your email and password or sign in again.": "Перевірте електронну адресу й пароль або увійдіть повторно.",
-  "The store address does not match SHOP_ORIGIN. Open the configured store address.": "Відкрийте магазин за адресою, зазначеною в SHOP_ORIGIN.",
+  "Access denied. Open the store homepage and try again.": "Доступ заборонено. Відкрийте головну сторінку магазину й спробуйте ще раз.",
   "LiqPay did not confirm the payment. Check your order status before paying again.": "LiqPay не підтвердив оплату. Перевірте статус замовлення перед повторною спробою.",
   "This email is already registered.": "Цю адресу вже зареєстровано.",
   "Check product availability and order status.": "Перевірте наявність товарів і статус замовлення.",
-  "Add the LiqPay test keys to server/.env and restart the server.": "Для тестової оплати потрібно налаштувати ключі LiqPay на сервері.",
   "Service temporarily unavailable. Please try again.": "Сервіс тимчасово недоступний. Спробуйте ще раз.",
   "Men": "Чоловікам",
   "Women": "Жінкам",

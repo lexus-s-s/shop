@@ -2,7 +2,7 @@ import { beforeEach, expect, test, vi } from 'vitest'
 import { render } from 'vitest-browser-react'
 import { CustomerAccount } from '../CustomerAccount'
 import { page } from 'vitest/browser'
-import { api, RegistrationRequired, type User } from '../../../customerApi'
+import { api, type User } from '../../../customerApi'
 vi.mock('../../../customerApi', { spy: true })
 const google = vi.hoisted(() => ({showButton: false}))
 vi.mock('../GoogleSignIn', () => ({
@@ -66,10 +66,10 @@ test('a rejected Google credential leaves the login dialog open and allows succe
   }
 })
 
-test('a missing account switches to registration, preserves credentials and registers successfully', async () => {
+test('after a failed login the buyer can choose registration and reuse the form', async () => {
   const buyer = {id:7, name:'Demo Buyer', email:'buyer@example.test'}
   vi.mocked(api).mockResolvedValueOnce(null)
-    .mockRejectedValueOnce(new RegistrationRequired())
+    .mockRejectedValueOnce(new Error('Invalid credentials'))
     .mockResolvedValueOnce(buyer)
   const onUser = vi.fn()
   const view = await render(<CustomerAccount user={null} open setOpen={vi.fn()} onUser={onUser}/>)
@@ -79,7 +79,9 @@ test('a missing account switches to registration, preserves credentials and regi
   await email.fill(buyer.email)
   await password.fill('demo-password')
   await dialog.getByRole('button',{name:'Sign in',exact:true}).click()
-  await expect.element(dialog.getByRole('status')).toHaveTextContent('No account was found for this email. Select Create account to register.')
+  await expect.element(dialog.getByRole('alert')).toHaveTextContent('Invalid credentials')
+  await expect.element(dialog.getByRole('heading')).toHaveTextContent('Sign in')
+  await dialog.getByRole('button',{name:'Create an account',exact:true}).click()
   await expect.element(dialog.getByRole('heading')).toHaveTextContent('Create an account')
   await expect.element(password).toHaveAttribute('autocomplete','new-password')
   await expect.element(email).toHaveValue(buyer.email)
@@ -167,4 +169,36 @@ test('a failed logout retains the buyer and allows retry', async () => {
   await signOut.click()
   await vi.waitFor(() => expect(onUser).toHaveBeenLastCalledWith(null))
   await expect.element(view.getByRole('alert')).not.toBeInTheDocument()
+})
+
+test('restoring the current session reports the buyer without a login attempt', async () => {
+  const buyer = { id: 5, name: 'Test User', email: 'session@example.test' }
+  vi.mocked(api).mockResolvedValueOnce(buyer)
+  const onUser = vi.fn()
+  await render(<CustomerAccount user={null} open={false} setOpen={vi.fn()} onUser={onUser}/>)
+  await vi.waitFor(() => expect(onUser).toHaveBeenCalledExactlyOnceWith(buyer))
+  expect(api).toHaveBeenCalledExactlyOnceWith('me')
+})
+
+test('ignores a session response delivered after unmount', async () => {
+  let finish!: (user: User | null) => void
+  vi.mocked(api).mockReturnValueOnce(new Promise<User | null>(resolve => { finish = resolve }))
+  const onUser = vi.fn()
+  const view = await render(<CustomerAccount user={null} open={false} setOpen={vi.fn()} onUser={onUser}/>)
+  await vi.waitFor(() => expect(api).toHaveBeenCalledWith('me'))
+  await view.unmount()
+  finish(null)
+  await Promise.resolve()
+  expect(onUser).not.toHaveBeenCalled()
+})
+
+test('invalid email and short password do not submit credentials', async () => {
+  vi.mocked(api).mockResolvedValueOnce(null)
+  const view = await render(<CustomerAccount user={null} open setOpen={vi.fn()} onUser={vi.fn()}/>)
+  const dialog = view.getByRole('dialog')
+  await dialog.getByLabelText('Email').fill('invalid')
+  await dialog.getByLabelText('Password').fill('short')
+  await dialog.getByRole('button', { name: 'Sign in', exact: true }).click()
+  expect(api).toHaveBeenCalledExactlyOnceWith('me')
+  await expect.element(dialog).toBeVisible()
 })
