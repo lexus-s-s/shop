@@ -1,4 +1,4 @@
-import { Router } from "express";
+import { Router, urlencoded } from "express";
 import { rateLimit } from "express-rate-limit";
 import { z } from "zod";
 import { demoEnabled } from "../../config.js";
@@ -16,14 +16,40 @@ const registration = credentials.extend({ name: z.string().trim().min(1).max(80)
 const googleCredential = z.object({ credential: z.string().min(1).max(8192) });
 
 // Bound expensive authentication work even when requests pass through multiple proxies.
-authRouter.post(["/login", "/register", "/google", "/demo"], rateLimit({
+const authLimit = rateLimit({
     windowMs: 60_000,
     limit: 120,
     keyGenerator: () => "auth",
     legacyHeaders: false,
     standardHeaders: "draft-7",
     message: { error: "Too many requests" },
-}));
+});
+authRouter.post(["/login", "/register", "/google", "/demo"], authLimit);
+
+// GIS sends a cross-site form POST in redirect mode. Keep other customer writes
+// behind the existing same-origin JSON guard.
+export const googleRedirect = Router();
+googleRedirect.post("/", authLimit, urlencoded({ extended: false, limit: "16kb", inflate: false }), async (req, res) => {
+    const audience = process.env.GOOGLE_CLIENT_ID;
+    const input = googleCredential.extend({ g_csrf_token: z.string().min(1).max(1024) }).safeParse(req.body);
+    const cookies = req.headers.cookie?.split(";").map(part => part.trim())
+        .filter(part => part.startsWith("g_csrf_token="));
+    const fail = () => res.redirect(303, "/#google=failed");
+    if (!audience || !input.success || cookies?.length !== 1 ||
+        cookies[0] !== "g_csrf_token=" + input.data.g_csrf_token) return fail();
+
+    try {
+        const result = await authenticateGoogle(input.data.credential, audience);
+        if ("error" in result) {
+            if (result.error === "EMAIL_TAKEN") return res.redirect(303, "/#google=taken");
+            return fail();
+        }
+        await startSession(res, result.id);
+        res.redirect(303, "/#google=success");
+    } catch {
+        return fail();
+    }
+});
 
 const passwordLimit = rateLimit({
     windowMs: 10 * 60_000,
@@ -48,7 +74,7 @@ authRouter.get("/config", (_req, res) => {
 
 authRouter.post("/demo", async (_req, res) => {
     if (!demoEnabled) return res.sendStatus(404);
-    await startSession(res, "demo");
+    res.json(await startSession(res, "demo"));
 });
 
 authRouter.get("/google/config", (_req, res) => {
@@ -65,7 +91,7 @@ authRouter.post("/google", async (req, res) => {
         const status = { INVALID_IDENTITY: 401, EMAIL_TAKEN: 409, FORBIDDEN: 403 };
         return res.sendStatus(status[result.error]);
     }
-    await startSession(res, result.id);
+    res.json(await startSession(res, result.id));
 });
 
 authRouter.post("/register", passwordLimit, async (req, res) => {
@@ -74,7 +100,7 @@ authRouter.post("/register", passwordLimit, async (req, res) => {
     const { email, password, name } = parsed.data;
     const account = await register(email, password, name);
     if (!account) return res.sendStatus(409);
-    await startSession(res, account.id);
+    res.json(await startSession(res, account.id));
 });
 
 authRouter.post("/login", passwordLimit, async (req, res) => {
@@ -82,7 +108,7 @@ authRouter.post("/login", passwordLimit, async (req, res) => {
     if (!parsed.success) return res.sendStatus(400);
     const result = await authenticatePassword(parsed.data.email, parsed.data.password);
     if ("code" in result) return res.status(401).json(result);
-    await startSession(res, result.id);
+    res.json(await startSession(res, result.id));
 });
 
 authRouter.post("/logout", logout);

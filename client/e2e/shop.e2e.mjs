@@ -15,11 +15,10 @@ function button(page, name) {
 }
 
 async function visit(t) {
-  const page = await browser.newPage({ reducedMotion: 'reduce' })
+  const page = await browser.newPage({ locale: 'en-US', reducedMotion: 'reduce' })
   t.after(() => page.close())
   page.setDefaultTimeout(5000)
   await page.goto(shop.origin)
-  await button(page, 'English').click()
   await button(page, 'Travel laptop').waitFor()
   return page
 }
@@ -35,7 +34,7 @@ async function register(page, email) {
 }
 
 test('an unknown address returns a localized 404 with a link to the store', async t => {
-  const page = await browser.newPage()
+  const page = await browser.newPage({ locale: 'uk-UA' })
   t.after(() => page.close())
 
   const missing = shop.origin + '/catalog/missing.html?source=manual'
@@ -128,6 +127,84 @@ test('language preference survives reload and updates the store links', async t 
   await button(page, 'English').waitFor()
   assert.equal(await page.locator('html').getAttribute('lang'), 'uk')
   assert.equal(await page.locator('a[href="/privacy.html#uk"]').count(), 1)
+})
+
+test('a Ukrainian mobile browser starts in Ukrainian and remembers a header override', async t => {
+  const page = await browser.newPage({ locale: 'uk-UA', viewport: { width: 320, height: 690 }, isMobile: true, hasTouch: true })
+  t.after(() => page.close())
+  await page.goto(shop.origin)
+  const header = page.locator('header')
+  assert.equal(await button(header, 'УКР').getAttribute('aria-pressed'), 'true')
+  assert.equal(await page.locator('html').getAttribute('lang'), 'uk')
+  assert.ok(await header.evaluate(el => el.scrollWidth <= el.clientWidth))
+  await button(header, 'EN').click()
+  await page.reload()
+  await button(page, 'Travel laptop').waitFor()
+  assert.equal(await button(header, 'EN').getAttribute('aria-pressed'), 'true')
+  await button(header, 'УКР').click()
+  assert.equal(await page.locator('html').getAttribute('lang'), 'uk')
+})
+
+for (const agent of ['Android', 'iPhone']) {
+  test(agent + ' uses a same-tab Google return and hides unfinished button markup', async t => {
+    const page = await browser.newPage({
+      locale: 'en-US', isMobile: true, hasTouch: true, viewport: { width: 390, height: 844 },
+      userAgent: agent === 'Android' ? 'Mozilla/5.0 (Linux; Android 14) Chrome/130 Mobile Safari/537.36' :
+        'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0) AppleWebKit/605.1.15 Version/18.0 Mobile Safari/604.1',
+    })
+    t.after(() => page.close())
+    page.setDefaultTimeout(5000)
+    await page.route('**/api/customer/config', route => route.fulfill({ json: { clientId: 'fixture' } }))
+    await page.route('https://accounts.google.com/gsi/client', route => route.fulfill({
+      contentType: 'application/javascript', body: `
+        window.google = { accounts: { id: {
+          initialize(options) { window.signInOptions = options },
+          renderButton(element) {
+            element.textContent = 'Temporary unstyled content'
+            window.finishRendering = () => {
+              const frame = document.createElement('iframe')
+              frame.src = 'about:blank'
+              frame.hidden = true
+              const button = document.createElement('button')
+              button.textContent = 'Google'
+              button.onclick = () => location.assign('/contacts.html')
+              element.replaceChildren(frame, button)
+            }
+          }
+        } } }
+      `,
+    }))
+    await page.goto(shop.origin)
+    await button(page, 'Add to cart: Travel laptop').click()
+    await button(page, 'Cart · 1').click()
+    await button(page, 'Sign in to check out').click()
+    await page.waitForFunction(() => !!window.finishRendering)
+    assert.equal(await page.getByText('Temporary unstyled content').isVisible(), false)
+    assert.deepEqual(await page.evaluate(() => window.signInOptions), {
+      client_id: 'fixture', ux_mode: 'redirect', login_uri: shop.origin + '/api/customer/google/redirect',
+    })
+    await page.evaluate(() => window.finishRendering())
+    await button(page, 'Google').click()
+    await page.waitForURL('**/contacts.html')
+    // Simulate a return with a session. The API tests cover credential verification.
+    const session = await page.request.post(shop.origin + '/api/customer/demo', { headers: { origin: shop.origin }, data: {} })
+    assert.ok(session.ok())
+    await page.goto(shop.origin + '/#google=success')
+    await button(page, 'Place order').waitFor()
+    assert.equal(await page.locator('.sum b').innerText(), '$120.00')
+    assert.equal(page.url(), shop.origin + '/')
+  })
+}
+
+test('an embedded browser offers a link instead of attempting Google sign-in', async t => {
+  const page = await browser.newPage({ locale: 'en-US', userAgent: 'Mozilla/5.0 (Linux; Android 13; wv) AppleWebKit/537.36' })
+  t.after(() => page.close())
+  await page.route('**/api/customer/config', route => route.fulfill({ json: { clientId: 'fixture' } }))
+  await page.goto(shop.origin + '/#google=failed')
+  await page.getByText('Google sign-in could not be verified. Please try again.').waitFor()
+  await button(page, 'Copy link').waitFor()
+  assert.equal(await page.locator('script[src*="/gsi/client"]').count(), 0)
+  assert.equal(page.url(), shop.origin + '/')
 })
 
 test('sign-up persists across reload and signing out revokes the session', async t => {

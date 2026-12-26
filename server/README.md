@@ -81,4 +81,13 @@ $card | ConvertTo-Json
 
 ## Вход покупателя через Google
 
-В Google Cloud создайте OAuth Client ID типа Web application. Добавьте `http://localhost` и `http://localhost:5173` отдельными строками в Authorized JavaScript origins. Для тестового приложения при необходимости добавьте свой аккаунт в Test users. Запишите полученный Client ID в `GOOGLE_CLIENT_ID` исходного `server/.env` и перезапустите backend. Вход открывается во всплывающем окне, корзина остаётся на странице. При совпадении email с существующей парольной учётной записью используйте пароль.
+В Google Cloud создайте OAuth Client ID типа Web application. Добавьте `http://localhost` и `http://localhost:5173` отдельными строками в Authorized JavaScript origins. Для тестового приложения при необходимости добавьте свой аккаунт в Test users. Запишите полученный Client ID в `GOOGLE_CLIENT_ID` исходного `server/.env` и перезапустите backend. При совпадении email с существующей парольной учётной записью используйте пароль.
+
+На компьютере вход открывается во всплывающем окне. На телефоне Google возвращает браузер в магазин в той же вкладке. В [Google Auth Platform → Clients](https://console.cloud.google.com/auth/clients) откройте тот же OAuth-клиент и добавьте точные адреса в **Authorized redirect URIs**.
+
+- Для локальной проверки в мобильном режиме браузера используйте `http://localhost:5173/api/customer/google/redirect`.
+- Перед публикацией для основного домена добавьте `https://catix-store.vercel.app/api/customer/google/redirect`. Если домен изменится, замените его в обеих настройках клиента Google.
+
+В **Authorized JavaScript origins** укажите только адреса сайтов без пути. При ошибке `redirect_uri_mismatch` проверьте протокол, домен, порт и весь путь. На физическом телефоне `localhost` указывает на сам телефон. Для проверки на компьютере используйте режим мобильного устройства в DevTools с эмуляцией касаний и перезагрузите страницу.
+
+При возврате сервер сверяет защитный токен из формы и cookie, затем проверяет Google ID token. Сеанс восстанавливается через `/api/customer/me`. Корзина сохраняется на время перехода в хранилище вкладки на 15 минут, если доступ к нему разрешён. [Встроенные WebView не поддерживают вход Google](https://developers.google.com/identity/siwg/best-practices). Откройте ссылку во внешнем браузере.

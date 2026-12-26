@@ -1,10 +1,16 @@
 export type Language = 'uk' | 'en'
 export function storedLanguage(): Language {
   try {
-    return localStorage.getItem('volt-language') === 'en' ? 'en' : 'uk'
+    const preferred = localStorage.getItem('volt-language')
+    if (preferred === 'en' || preferred === 'uk') return preferred
   } catch {
-    return 'uk'
+    // Private browsing can restrict storage. The browser locales are still available.
   }
+  for (const tag of navigator.languages?.length ? navigator.languages : [navigator.language]) {
+    const code = tag.toLowerCase().split(/[-_]/)[0]
+    if (code === 'uk' || code === 'en') return code
+  }
+  return 'uk'
 }
 
 function updateDocument(next: Language) {
@@ -25,6 +31,11 @@ export function chooseLanguage(next: Language) {
   }
 }
 const ukrainian: Record<string, string> = {
+  "Language": "Мова",
+  "Open this page in Safari or Chrome to sign in with Google.": "Щоб увійти через Google, відкрийте сторінку в Safari або Chrome.",
+  "Copy link": "Скопіювати посилання",
+  "Link copied": "Посилання скопійовано",
+  "Loading Google sign-in…": "Завантажуємо вхід через Google…",
   "Products": "Товари",
   "Test checkout — no real charge": "Тестова оплата без списання коштів",
   "Try demo account": "Увійти в демоакаунт",

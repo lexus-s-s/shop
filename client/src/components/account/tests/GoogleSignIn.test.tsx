@@ -81,7 +81,10 @@ test('retries SDK loading, then forwards credentials only when Google returns th
   const renderButton = vi.fn((element: HTMLElement) => {
     const button = document.createElement('button')
     button.textContent = 'Google sign-in'
-    element.replaceChildren(button)
+    const frame = document.createElement('iframe')
+    frame.src = 'about:blank'
+    frame.hidden = true
+    element.replaceChildren(button, frame)
   })
   vi.stubGlobal('google', {accounts:{id:{initialize, renderButton}}})
   vi.mocked(fetch).mockImplementation(async () => Response.json({clientId:'demo-client'}))

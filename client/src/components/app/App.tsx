@@ -41,6 +41,21 @@ type CatalogView = {
   item: Product | null
 }
 type Line = { product: Product; quantity: number }
+// Keep cart data in this tab only while Google navigates away. A return
+// marker is only a UI hint. The account is always restored from /me.
+const cartKey = 'catix-google-cart'
+function googleCart(): Line[] {
+  if (!/^#google=(success|failed|taken)$/.test(location.hash)) return []
+  try {
+    const saved = JSON.parse(sessionStorage.getItem(cartKey) ?? 'null')
+    if (saved?.until > Date.now() && Array.isArray(saved.lines)) {
+      return saved.lines.filter((line: Line) => Number.isInteger(line?.product?.id) &&
+        typeof line.product.name === 'string' && Number.isInteger(line.quantity) && line.quantity > 0)
+    }
+  } catch { /* Storage may be blocked. */ }
+  return []
+}
+
 const money = (cents: number) => (cents / 100).toLocaleString(language, { style: 'currency', currency: 'USD' })
 function buildShowcase(products: Product[], index: CategoryIndex) {
   const sections = new Map<number, Product[]>()
@@ -141,7 +156,7 @@ function App() {
   const [page, paginate] = useState(1)
   const [filter, setFilter] = useState<ProductFilter | null>(null)
   const [priceOrder, setPriceOrder] = useState('asc')
-  const [lines, cart] = useState<Line[]>([])
+  const [lines, cart] = useState<Line[]>(googleCart)
   const [user, setUser] = useState<User | null>(null)
   const [expired, setExpired] = useState(false)
   const updateUser = useCallback((next: User | null) => {
@@ -152,10 +167,29 @@ function App() {
     setExpired(true)
     setUser(null)
   }, [])
-  const [authOpen, setAuthOpen] = useState(false)
+  const [authOpen, setAuthOpen] = useState(() => /^#google=(failed|taken)$/.test(location.hash))
   const [detail, open] = useState<number | null>(null)
   const dialog = useRef<HTMLDialogElement>(null)
   const cartDialog = useRef<HTMLDialogElement>(null)
+  useEffect(() => {
+    if (!authOpen) return
+    function saveCart() {
+      try {
+        sessionStorage.setItem(cartKey, JSON.stringify({ lines, until: Date.now() + 15 * 60_000 }))
+      } catch { /* Sign-in still works if storage is blocked. */ }
+    }
+    window.addEventListener('pagehide', saveCart)
+    return () => window.removeEventListener('pagehide', saveCart)
+  }, [authOpen, lines])
+  useEffect(() => {
+    if (/^#google=(success|failed|taken)$/.test(location.hash)) {
+      try { sessionStorage.removeItem(cartKey) } catch { /* Storage may be blocked. */ }
+      if (location.hash === '#google=success') {
+        history.replaceState(history.state, '', location.pathname + location.search)
+        if (lines.length) cartDialog.current?.showModal()
+      }
+    }
+  }, [lines])
   const [paymentReturn, setPaymentReturn] = useState(() => !!paymentReturnRef())
   useEffect(() => {
     if (paymentReturn) cartDialog.current?.showModal()
@@ -203,6 +237,11 @@ function App() {
   useEffect(() => {
     if (detail !== null) dialog.current?.showModal()
   }, [detail])
+
+  function switchLanguage(next: 'uk' | 'en') {
+    chooseLanguage(next)
+    setLocale(next)
+  }
 
   function select(value: number | null | 'home') {
     if (value !== selection) setFilter(null)
@@ -311,6 +350,10 @@ function App() {
               </button>)}
             </div>}
         </form>
+        <div className="languageSwitch" role="group" aria-label={t('Language')}>
+          <button lang="uk" title="Українська" aria-pressed={locale === 'uk'} onClick={() => switchLanguage('uk')}>УКР</button>
+          <button lang="en" title="English" aria-pressed={locale === 'en'} onClick={() => switchLanguage('en')}>EN</button>
+        </div>
         <CustomerAccount user={user} onUser={updateUser} open={authOpen} setOpen={setAuthOpen}/>
         <button ref={cartButton} className="cartShortcut" aria-haspopup="dialog" aria-controls="cart" aria-label={t('Cart · ') + count}
           onClick={() => cartDialog.current?.showModal()}>
@@ -406,11 +449,7 @@ function App() {
         : (count > 0 || expired || paymentReturn) && <button className="cartLogin" onClick={() => setAuthOpen(true)}>{t("Sign in to check out")}</button>}
     </dialog>
     <footer><b className="brand"><img src="/catix.png" alt=""/>Cat<span>ix</span></b><div className="storeLinks">
-      <button lang={locale === 'uk' ? 'en' : 'uk'} onClick={() => {
-        const next = locale === 'uk' ? 'en' : 'uk'
-        chooseLanguage(next)
-        setLocale(next)
-      }}>{locale === 'uk' ? 'English' : 'Українська'}</button>
+      <button lang={locale === 'uk' ? 'en' : 'uk'} onClick={() => switchLanguage(locale === 'uk' ? 'en' : 'uk')}>{locale === 'uk' ? 'English' : 'Українська'}</button>
       <a href={locale === 'uk' ? '/contacts.html#uk' : '/contacts.html'}>{t("Contacts")}</a>
       <a href={language === 'uk' ? '/shopping.html#uk' : '/shopping.html'}>{t("Payment, delivery and returns")}</a>
       <a href={language === 'uk' ? '/privacy.html#uk' : '/privacy.html'}>{t("Privacy Policy")}</a>

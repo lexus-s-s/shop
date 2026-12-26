@@ -310,6 +310,28 @@ async function testGoogleLogin(t, url) {
     assert.deepEqual(await me.json(), account);
     assert.deepEqual(await (await signIn("test-token")).json(), account);
     assert.equal(verify.mock.callCount(), 6);
+
+    const redirect = (csrf, cookie, credential = "test-token") => fetch(base + "google/redirect", {
+        method: "POST", redirect: "manual",
+        headers: { cookie, origin: "https://accounts.google.com" },
+        body: new URLSearchParams({ credential, g_csrf_token: csrf }),
+    });
+    for (const cookie of ["", "g_csrf_token=wrong", "g_csrf_token=abc; g_csrf_token=abc"]) {
+        const response = await redirect("abc", cookie);
+        assert.equal(response.status, 303);
+        assert.equal(response.headers.get("location"), "/#google=failed");
+        assert.equal(response.headers.has("set-cookie"), false);
+    }
+    assert.equal(verify.mock.callCount(), 6);
+    const failed = await redirect("abc", "g_csrf_token=abc", "unverified");
+    assert.equal(failed.headers.get("location"), "/#google=failed");
+    assert.equal(failed.headers.has("set-cookie"), false);
+    const mobile = await redirect("abc", "other=x; g_csrf_token=abc");
+    assert.equal(mobile.status, 303);
+    assert.equal(mobile.headers.get("location"), "/#google=success");
+    const cookie = mobile.headers.get("set-cookie").split(";")[0];
+    const restored = await fetch(base + "me", { headers: { cookie } });
+    assert.deepEqual(await restored.json(), account);
 }
 
 async function testReservation(t, send, prisma, product) {

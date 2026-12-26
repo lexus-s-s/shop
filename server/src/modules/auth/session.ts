@@ -45,7 +45,8 @@ export async function startSession(res: Response, id: number | "demo") {
     const profile = id === "demo"
         ? await createDemoCustomer(hashToken(token), expires)
         : await saveSession(id, hashToken(token), expires);
-    res.cookie(cookieName, token, { ...cookieOptions, maxAge }).json(profile);
+    res.cookie(cookieName, token, { ...cookieOptions, maxAge });
+    return profile;
 }
 
 export async function logout(req: Request, res: Response) {

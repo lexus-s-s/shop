@@ -15,10 +15,17 @@ function AuthDialog({ onSuccess, onDismiss }: { onSuccess: (user: User) => void;
   const dialog = useRef<HTMLDialogElement>(null)
   const [register, setRegister] = useState(false)
   const [config, setConfig] = useState<{ demoEnabled: boolean; clientId?: string | null }>()
-  const [error, setError] = useState('')
+  const [error, setError] = useState(() => {
+    if (location.hash === '#google=taken') return t('This email is already registered. Sign in with your password.')
+    if (location.hash === '#google=failed') return t('Google sign-in could not be verified. Please try again.')
+    return ''
+  })
   const [busy, setBusy] = useState(false)
 
   useEffect(() => {
+    if (/^#google=(failed|taken)$/.test(location.hash)) {
+      history.replaceState(history.state, '', location.pathname + location.search)
+    }
     dialog.current?.showModal()
     const controller = new AbortController()
     fetch('/api/customer/config', { signal: controller.signal })
@@ -84,10 +91,10 @@ function AuthDialog({ onSuccess, onDismiss }: { onSuccess: (user: User) => void;
           setError('')
         }}>{register ? t('Already have an account? Sign in') : t('Create an account')}</button>
         {config?.clientId !== null && <div className="googleLabel">{t("or continue with Google")}</div>}
-        <p><a href={language === 'uk' ? '/privacy.html#uk' : '/privacy.html'}>{t("Privacy Policy")}</a> · <a href={language === 'uk' ? '/terms.html#uk' : '/terms.html'}>{t("Terms of Service")}</a></p>
         {config?.clientId !== null && <div className="googleButton" inert={busy}>
           {config && <GoogleSignIn clientId={config.clientId} onCredential={credential => void authenticate('google', { credential })}/>}
         </div>}
+        <p><a href={language === 'uk' ? '/privacy.html#uk' : '/privacy.html'}>{t("Privacy Policy")}</a> · <a href={language === 'uk' ? '/terms.html#uk' : '/terms.html'}>{t("Terms of Service")}</a></p>
       </div>
     </dialog>
   )
