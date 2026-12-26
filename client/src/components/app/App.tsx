@@ -449,7 +449,6 @@ function App() {
         : (count > 0 || expired || paymentReturn) && <button className="cartLogin" onClick={() => setAuthOpen(true)}>{t("Sign in to check out")}</button>}
     </dialog>
     <footer><b className="brand"><img src="/catix.png" alt=""/>Cat<span>ix</span></b><div className="storeLinks">
-      <button lang={locale === 'uk' ? 'en' : 'uk'} onClick={() => switchLanguage(locale === 'uk' ? 'en' : 'uk')}>{locale === 'uk' ? 'English' : 'Українська'}</button>
       <a href={locale === 'uk' ? '/contacts.html#uk' : '/contacts.html'}>{t("Contacts")}</a>
       <a href={language === 'uk' ? '/shopping.html#uk' : '/shopping.html'}>{t("Payment, delivery and returns")}</a>
       <a href={language === 'uk' ? '/privacy.html#uk' : '/privacy.html'}>{t("Privacy Policy")}</a>

@@ -196,10 +196,11 @@ test('a late response from the previous view cannot overwrite search results', a
 test('language changes update navigation, store links and the document language', async () => {
   vi.mocked(fetch).mockImplementation(async () => Response.json(catalogView()))
   const view = await render(<App/>)
-  await view.getByRole('button', { name: 'Українська' }).click()
+  expect(view.container.querySelector('footer button[lang]')).toBeNull()
+  await view.getByRole('button', { name: 'УКР', exact: true }).click()
   expect(document.documentElement.lang).toBe('uk')
   expect(view.container.querySelector('a[href="/privacy.html#uk"]')).not.toBeNull()
-  await view.getByRole('button', { name: 'English' }).click()
+  await view.getByRole('button', { name: 'EN', exact: true }).click()
   expect(document.documentElement.lang).toBe('en')
   await expect.element(view.getByRole('link', { name: 'Privacy Policy' })).toHaveAttribute('href', '/privacy.html')
 })
