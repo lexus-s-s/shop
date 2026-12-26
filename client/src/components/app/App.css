@@ -260,6 +260,8 @@ dialog .tiles { grid-template-columns: 1fr; }
 .line { gap: 16px; }
 .line p { margin: 4px 0 8px; }
 .line button { background: var(--mist); }
+.checkoutHint { font-size: 14px; line-height: 20px; color: var(--muted); }
+.checkoutHint a { color: var(--leaf); }
 .customerArea .primary { margin: 8px 0; }
 .customerArea [role=alert] { color: #982d20; margin-top: 10px; }
 .orderRow button:not(.primary) { color: var(--leaf); }

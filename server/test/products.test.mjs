@@ -99,7 +99,7 @@ test("shop API", async t => {
             assert.equal((await send("orders", undefined, cookie)).status, 401);
             assert.equal((await send("orders", {}, cookie)).status, 401);
             assert.equal((await send("orders/test/status", {}, cookie)).status, 401);
-            assert.equal((await send("orders/test/sandbox-pay", {}, cookie)).status, 401);
+            assert.equal((await send("orders/test/checkout", {}, cookie)).status, 401);
         });
         await t.test("customer login, sandbox checkout, amount and ownership", t =>
             testCheckout(t, send, prisma, product));
@@ -260,22 +260,12 @@ async function testCheckout(t, send, prisma, product) {
             : originalFetch(target, init);
         assert.equal((await (await send(statusPath, {}, cookie)).json()).status, "PENDING");
         amount = "9.90";
-        const payPath = "orders/" + ref + "/sandbox-pay";
-        const actions = [];
-        globalThis.fetch = async (target, init) => {
-            if (target !== "https://www.liqpay.ua/api/request") return originalFetch(target, init);
-            const params = JSON.parse(Buffer.from(init.body.get("data"), "base64").toString());
-            actions.push(params.action);
-            if (params.action === "status") return Response.json({ status: "error", err_code: "payment_not_found" });
-            assert.equal(params.card_token, "sandbox_token");
-            assert.equal(params.amount, "9.90");
-            assert.equal(params.currency, "USD");
-            return Response.json({ order_id: params.order_id, amount, currency: "USD", status: "sandbox" });
-        };
-        assert.equal((await send(payPath, {}, otherCookie)).status, 404);
-        assert.equal((await (await send(payPath, {}, cookie)).json()).status, "PAID");
-        assert.equal((await (await send(payPath, {}, cookie)).json()).status, "PAID");
-        assert.deepEqual(actions, ["status", "paytoken"]);
+        const checkout = "orders/" + ref + "/checkout";
+        assert.equal((await send(checkout, {}, otherCookie)).status, 404);
+        assert.deepEqual(await (await send(checkout, {}, cookie)).json(), { data, signature });
+        assert.equal((await send("orders/" + ref + "/sandbox-pay", {}, cookie)).status, 404);
+        assert.equal((await (await send(statusPath, {}, cookie)).json()).status, "PAID");
+        assert.equal((await send(checkout, {}, cookie)).status, 409);
         assert.deepEqual(await (await send("orders", undefined, cookie)).json(), [{ id, ref, cents, status: "PAID" }]);
         assert.equal((await send("orders", payload, cookie)).status, 409);
     } finally { globalThis.fetch = originalFetch; }
@@ -344,8 +334,8 @@ async function testReservation(t, send, prisma, product) {
         if (target !== "https://www.liqpay.ua/api/request") return originalFetch(target, init);
         return Promise.resolve(Response.json({ order_id: ref, currency: "USD", amount: cents / 100, status: "failure" }));
     });
-    for (const operation of ["status", "sandbox-pay"]) {
-        assert.deepEqual(await (await action(operation)).json(), { status: "FAILED" });
+    for (let attempt = 0; attempt < 2; attempt++) {
+        assert.deepEqual(await (await action("status")).json(), { status: "FAILED" });
         assert.equal(await stock(), product.stock);
     }
     assert.equal((await action("checkout")).status, 409);

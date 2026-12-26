@@ -4,16 +4,16 @@ import { api, SessionExpired, type User } from '../customerApi'
 const user: User = { id: 7, name: 'Demo Buyer', email: 'buyer@example.test' }
 
 describe('customerApi', () => {
-  test('the payment POST may finish during page navigation and is restricted to the store origin', async () => {
-    vi.mocked(fetch).mockResolvedValueOnce(Response.json({ status: 'PAID' }))
-    await api('orders/demo/sandbox-pay', {})
-    expect(fetch).toHaveBeenCalledExactlyOnceWith('/api/customer/orders/demo/sandbox-pay', {
+  test('requests signed checkout fields from the shop', async () => {
+    const fields = { data: 'data', signature: 'signature' }
+    vi.mocked(fetch).mockResolvedValueOnce(Response.json(fields))
+    expect(await api('orders/demo/checkout', {})).toEqual(fields)
+    expect(fetch).toHaveBeenCalledExactlyOnceWith('/api/customer/orders/demo/checkout', {
       method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}',
-      mode: 'same-origin', cache: 'no-store', keepalive: true,
     })
   })
 
-  test.each(['orders', 'orders/demo/status'])('signals an expired session on %s without parsing a body', async path => {
+  test.each(['orders', 'orders/demo/status', 'orders/demo/checkout'])('signals an expired session on %s without parsing a body', async path => {
     vi.mocked(fetch).mockResolvedValueOnce(new Response(null, { status: 401 }))
     await expect(api(path)).rejects.toBeInstanceOf(SessionExpired)
   })

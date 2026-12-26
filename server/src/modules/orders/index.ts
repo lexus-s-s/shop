@@ -44,7 +44,7 @@ ordersRouter.get("/", async (_req, res: CustomerResponse) => {
 
 ordersRouter.post("/:ref/:operation", async (req, res: CustomerResponse) => {
     const { ref, operation } = req.params;
-    if (operation !== "checkout" && operation !== "status" && operation !== "sandbox-pay") {
+    if (operation !== "checkout" && operation !== "status") {
         return res.sendStatus(404);
     }
     const result = await processPayment(res.locals.customerId, ref, operation);

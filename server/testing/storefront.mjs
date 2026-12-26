@@ -1,6 +1,7 @@
 import { once } from "node:events";
 import { join } from "node:path";
 import express from "express";
+import vercel from "../../vercel.json" with { type: "json" };
 import { temporaryDatabase } from "./database.mjs";
 
 export async function startStorefront(after) {
@@ -12,13 +13,18 @@ export async function startStorefront(after) {
     process.env.SHOP_ORIGIN = origin;
     process.env.DEMO_ENABLED = "true";
     process.env.GOOGLE_CLIENT_ID = "";
+    process.env.LIQPAY_WEBHOOK_URL = origin + "/api/payments/liqpay/webhook";
     process.env.LIQPAY_PUBLIC_KEY = "sandbox_e2e";
     process.env.LIQPAY_PRIVATE_KEY = "sandbox_e2e_private";
     const prisma = await temporaryDatabase({ after });
     const { default: app } = await import("../src/app.ts");
     site.use(app);
     const storefront = join(import.meta.dirname, "../../client/dist");
-    site.use(express.static(storefront));
+    site.use(express.static(storefront, {
+        setHeaders(res) {
+            for (const { key, value } of vercel.headers[0].headers) res.setHeader(key, value);
+        },
+    }));
     site.get(/^(?!\/api(?:\/|$))/, (req, res, next) => {
         if (!req.accepts("html")) return next();
         res.status(404).sendFile("404.html", { root: storefront });

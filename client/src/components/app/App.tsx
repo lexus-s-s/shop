@@ -7,7 +7,7 @@ import { Banners } from '../home/Banners'
 import { ProductFilters, type Product, type ProductFilter } from '../catalog/ProductFilters'
 import { CustomerCheckout } from '../checkout/CustomerCheckout'
 import { CustomerAccount } from '../account/CustomerAccount'
-import type { User } from '../../customerApi'
+import { paymentReturnRef, type User } from '../../customerApi'
 
 import { CategoryTree } from '../catalog/CategoryTree'
 import { categoryLabel, categoryPath, indexCategories, type Category, type CategoryIndex } from '../catalog/categories'
@@ -156,6 +156,10 @@ function App() {
   const [detail, open] = useState<number | null>(null)
   const dialog = useRef<HTMLDialogElement>(null)
   const cartDialog = useRef<HTMLDialogElement>(null)
+  const [paymentReturn, setPaymentReturn] = useState(() => !!paymentReturnRef())
+  useEffect(() => {
+    if (paymentReturn) cartDialog.current?.showModal()
+  }, [paymentReturn])
   const home = selection === 'home'
   const selectedId = home ? null : selection
   const limit = 16
@@ -384,14 +388,14 @@ function App() {
         })}
       </section>}
     </main>
-    <dialog ref={cartDialog} id="cart" aria-labelledby="cartTitle">
+    <dialog ref={cartDialog} id="cart" aria-labelledby="cartTitle" onClose={() => setPaymentReturn(false)}>
       <div className="cartHeading">
-        <h2 id="cartTitle">{t("Cart · ")}{count}</h2>
+        <h2 id="cartTitle">{paymentReturn ? t('Payment status') : t('Cart · ') + count}</h2>
         <button className="close" aria-label={t("Close cart")} onClick={() => cartDialog.current?.close()}>×</button>
       </div>
-      {!count && <p className="empty">{t("Your cart is empty. Use the ＋ button to add an item.")}</p>}
+      {!paymentReturn && !count && <p className="empty">{t("Your cart is empty. Use the ＋ button to add an item.")}</p>}
       {lines.map(({product:p,quantity:q}) => <div className="line" key={p.id}><ProductImage src={p.imageUrl}/><div><strong>{displayName(p)}</strong><p>{money(p.priceCents)}</p><button aria-label={t('Decrease quantity: ')+displayName(p)} onClick={() => add(p,-1)}>−</button> {q} <button disabled={q>=p.stock} aria-label={t('Increase quantity: ')+displayName(p)} onClick={() => add(p)}>＋</button></div></div>)}
-      <div className="sum">{t("Total")} <b>{money(lines.reduce((sum,l) => sum+l.quantity*l.product.priceCents,0))}</b></div>
+      {!paymentReturn && <div className="sum">{t("Total")} <b>{money(lines.reduce((sum,l) => sum+l.quantity*l.product.priceCents,0))}</b></div>}
       {expired && <p role="alert">{t('Your session expired. Sign in again.')}</p>}
       {user ? <CustomerCheckout key={user.id} onSessionExpired={expireSession}
         items={lines.map(l => ({ productId: l.product.id, quantity: l.quantity }))}
@@ -399,7 +403,7 @@ function App() {
           const ordered = submitted.find(item => item.productId === line.product.id)
           return { ...line, quantity: line.quantity - (ordered?.quantity ?? 0) }
         }).filter(line => line.quantity > 0))}/>
-        : (count > 0 || expired) && <button className="cartLogin" onClick={() => setAuthOpen(true)}>{t("Sign in to check out")}</button>}
+        : (count > 0 || expired || paymentReturn) && <button className="cartLogin" onClick={() => setAuthOpen(true)}>{t("Sign in to check out")}</button>}
     </dialog>
     <footer><b className="brand"><img src="/catix.png" alt=""/>Cat<span>ix</span></b><div className="storeLinks">
       <button lang={locale === 'uk' ? 'en' : 'uk'} onClick={() => {

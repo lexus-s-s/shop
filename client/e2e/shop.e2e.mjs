@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
 import { after, test } from 'node:test'
 import { chromium } from 'playwright'
 import { startStorefront } from '../../server/testing/storefront.mjs'
@@ -152,10 +153,8 @@ test('demo access supports reload, sandbox checkout and sign-out without depleti
   await button(page, 'Cart · 1').click()
   await button(page, 'Place order').click()
   await page.getByText('Awaiting payment').waitFor()
-  const actions = mockSandbox(t)
-  await button(page, 'Pay 120.00 USD · LiqPay Sandbox').click()
+  await hostedCheckout(t, page, '120.00')
   await page.getByText('Test payment confirmed').waitFor()
-  assert.deepEqual(actions, ['status', 'paytoken'])
   const product = await shop.prisma.product.findUniqueOrThrow({ where: { id: shop.laptop.id } })
   assert.equal(product.stock, shop.laptop.stock)
   await page.keyboard.press('Escape')
@@ -267,18 +266,48 @@ async function pendingOrder(t, email) {
   return page
 }
 
-function mockSandbox(t, beforePayment) {
+async function hostedCheckout(t, page, amount, status = 'sandbox') {
+  // Intercept the external navigation. No payment data leaves the test browser.
+  const checkout = 'https://www.liqpay.ua/api/3/checkout'
+  await page.route('https://www.liqpay.ua/**', route => route.fulfill({
+    contentType: 'text/html', body: '<title>Hosted checkout fixture</title>',
+  }))
+  const posted = page.waitForRequest(checkout)
+  await button(page, 'Pay ' + amount + ' USD · LiqPay Sandbox').click()
+  const request = await posted
+  await page.waitForURL(checkout)
+  assert.equal(request.method(), 'POST')
+  assert.ok(request.isNavigationRequest())
+  const form = new URLSearchParams(request.postData())
+  assert.deepEqual([...form.keys()].sort(), ['data', 'signature'])
+  const data = form.get('data')
+  const key = process.env.LIQPAY_PRIVATE_KEY
+  assert.equal(form.get('signature'), createHash('sha3-256').update(key + data + key).digest('base64'))
+  const fields = JSON.parse(Buffer.from(data, 'base64'))
+  assert.equal(fields.public_key, 'sandbox_e2e')
+  assert.equal(fields.sandbox, 1)
+  assert.equal(fields.action, 'pay')
+  assert.equal(fields.paytypes, 'card')
+  assert.equal(fields.amount, amount)
+  assert.equal(fields.currency, 'USD')
+  assert.equal(fields.result_url, shop.origin + '/?payment=' + fields.order_id)
+  assert.equal(fields.server_url, shop.origin + '/api/payments/liqpay/webhook')
+  const where = { paymentRef: fields.order_id }
+  assert.equal((await shop.prisma.order.findUniqueOrThrow({ where })).status, 'PENDING')
   const actions = []
   t.mock.method(globalThis, 'fetch', async (url, init) => {
     assert.equal(url, 'https://www.liqpay.ua/api/request')
-    const fields = JSON.parse(Buffer.from(init.body.get('data'), 'base64'))
-    actions.push(fields.action)
-    if (fields.action === 'status') return Response.json({ status: 'error', err_code: 'payment_not_found' })
-    assert.equal(fields.action, 'paytoken')
-    await beforePayment?.()
-    return Response.json({ order_id: fields.order_id, amount: fields.amount, currency: 'USD', status: 'sandbox' })
+    const params = JSON.parse(Buffer.from(init.body.get('data'), 'base64'))
+    actions.push(params.action)
+    assert.equal(params.order_id, fields.order_id)
+    assert.equal(params.action, 'status')
+    return Response.json({ order_id: fields.order_id, amount, currency: 'USD', status })
   })
-  return actions
+  await page.goto(fields.result_url)
+  await page.getByRole('dialog', { name: 'Payment status' }).locator('.orderRow').waitFor()
+  assert.equal(await page.locator('#cart .sum').count(), 0)
+  assert.equal(page.url(), shop.origin + '/')
+  assert.deepEqual(actions, ['status'])
 }
 
 test('a preview adds once, closes, and checkout submits one authenticated payment POST', async t => {
@@ -300,73 +329,44 @@ test('a preview adds once, closes, and checkout submits one authenticated paymen
   await button(page, 'Place order').click()
   await page.getByText('Awaiting payment').waitFor()
 
-  const actions = mockSandbox(t)
-  const responsePromise = page.waitForResponse('**/sandbox-pay')
-  await page.getByRole('button', { name: /Pay 9.90/ }).click()
+  const responsePromise = page.waitForResponse('**/checkout')
+  await hostedCheckout(t, page, '9.90')
   const response = await responsePromise
-  assert.equal(await response.finished(), null)
   assert.equal(response.status(), 200)
   assert.equal(response.request().method(), 'POST')
   const headers = await response.request().allHeaders()
   assert.equal(headers.origin, shop.origin)
   assert.equal(headers['content-type'], 'application/json')
   assert.ok(headers.cookie?.includes('volt_session='))
-  assert.deepEqual(await response.json(), { status: 'PAID' })
   await page.getByText('Test payment confirmed').waitFor()
-  assert.deepEqual(actions, ['status', 'paytoken'])
 })
 
-test('leaving during a payment preserves its result when returning to the store', async t => {
-  const email = 'leaving@example.test'
-  const page = await pendingOrder(t, email)
-  const gate = Promise.withResolvers()
-  const actions = mockSandbox(t, () => gate.promise)
-  try {
-    await page.getByRole('button', { name: /Pay 9.90/ }).click()
-    await t.waitFor(() => actions.includes('paytoken'))
-    await page.goto('about:blank')
-  } finally {
-    gate.resolve()
-  }
-  await t.waitFor(async () => {
-    const order = await shop.prisma.order.findFirstOrThrow({ where: { user: { email } } })
-    return order.status === 'PAID'
-  })
-  await page.goto(shop.origin)
-  await button(page, 'Cart · 0').click()
-  await page.getByText('Test payment confirmed').waitFor()
-  assert.deepEqual(actions, ['status', 'paytoken'])
+test('a return without provider confirmation leaves the order pending', async t => {
+  const page = await pendingOrder(t, 'processing@example.test')
+  await hostedCheckout(t, page, '9.90', 'processing')
+  await page.getByText('Awaiting payment').waitFor()
+  assert.ok(await button(page, 'Check status').isEnabled())
 })
 
-test('a blocked payment triggers a read-only check and never resubmits the charge', async t => {
+test('a blocked checkout request never submits a form', async t => {
   const page = await pendingOrder(t, 'blocked@example.test')
-  const actions = mockSandbox(t)
   let attempts = 0
-  await page.route('**/sandbox-pay', route => {
+  await page.route('**/checkout', route => {
     attempts++
     return route.abort('blockedbyclient')
   })
   await page.getByRole('button', { name: /Pay 9.90/ }).click()
-  await page.getByText('Payment request interrupted. Check the order status before trying again.').waitFor()
+  await page.getByText('Could not open LiqPay. Please try again.').waitFor()
   assert.equal(attempts, 1)
-  assert.deepEqual(actions, ['status'])
+  assert.equal(page.url(), shop.origin + '/')
   assert.ok(await button(page, 'Check status').isEnabled())
 })
 
-test('losing the response after payment recovers the confirmed order without charging again', async t => {
-  const page = await pendingOrder(t, 'interrupted@example.test')
-  const actions = mockSandbox(t)
-  let attempts = 0
-  await page.route('**/sandbox-pay', async route => {
-    attempts++
-    const response = await route.fetch()
-    assert.equal(response.status(), 200)
-    await route.abort('aborted')
-  })
-  await page.getByRole('button', { name: /Pay 9.90/ }).click()
-  await page.getByText('Test payment confirmed').waitFor()
-  assert.equal(attempts, 1)
-  assert.deepEqual(actions, ['status', 'paytoken'])
+test('a declined checkout returns to the cart without a second payment button', async t => {
+  const page = await pendingOrder(t, 'declined@example.test')
+  await hostedCheckout(t, page, '9.90', 'failure')
+  await page.getByText('Payment declined').waitFor()
+  assert.equal(await page.locator('.orderRow button').count(), 0)
 })
 
 test('a stock conflict leaves the cart intact and creates no order', async t => {

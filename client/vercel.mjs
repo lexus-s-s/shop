@@ -15,7 +15,7 @@ const contentPolicy = [
   "base-uri 'none'",
   "object-src 'none'",
   "frame-ancestors 'none'",
-  "form-action 'self'",
+  "form-action 'self' https://www.liqpay.ua",
 ].join('; ')
 
 export const config = {

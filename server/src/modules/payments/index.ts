@@ -20,10 +20,13 @@ export function sandboxPayments() {
     return {
         verifyNotification: (body: unknown) => verifyNotification(keys, body),
         checkout(payment: Payment) {
-            return signedRequest(keys, { action: "pay", ...paymentFields(payment), result_url: payment.resultUrl });
+            return signedRequest(keys, { action: "pay", paytypes: "card", ...paymentFields(payment), result_url: payment.resultUrl });
         },
-        status: (payment: Payment) => paymentState(keys, payment, "status"),
-        pay: (payment: Payment) => paymentState(keys, payment, "sandbox-pay"),
+        async status(payment: Payment): Promise<PaymentStatus> {
+            const result = await request(keys, { action: "status", order_id: payment.ref });
+            if (result.err_code === "payment_not_found") return "PENDING";
+            return readStatus(payment, result);
+        },
     };
 }
 
@@ -59,16 +62,4 @@ function readStatus(payment: Payment, result: Record<string, unknown>): PaymentS
         throw Object.assign(new Error("Provider rejected request"), { status: 502 });
     }
     return matchesPayment(payment, result) ? paymentStatus(result.status) : "PENDING";
-}
-
-async function paymentState(keys: Keys, payment: Payment, operation: "status" | "sandbox-pay"): Promise<PaymentStatus> {
-    const checkStatus = () => request(keys, { action: "status", order_id: payment.ref });
-    let result = await checkStatus();
-    if (result.err_code === "payment_not_found") {
-        if (operation === "status") return "PENDING";
-        result = await request(keys, { action: "paytoken", ...paymentFields(payment), card_token: "sandbox_token" });
-        // Another submission may have created the payment in the meantime.
-        if (result.status === "error") result = await checkStatus();
-    }
-    return readStatus(payment, result);
 }

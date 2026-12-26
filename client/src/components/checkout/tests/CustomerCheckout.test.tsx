@@ -11,24 +11,22 @@ beforeEach(() => {
 const pending = { id: 3, ref: 'volt-7-00000000-0000-4000-8000-000000000003', cents: 890, status: 'PENDING' }
 
 test.each([new TypeError('Failed to fetch'), new DOMException('Cancelled', 'AbortError'), new SyntaxError('Incomplete JSON')])(
-  'checks the same order after an interrupted response (%s)', async error => {
-    vi.mocked(api).mockResolvedValueOnce([pending]).mockRejectedValueOnce(error).mockResolvedValueOnce({ status: 'PAID' })
+  'an interrupted checkout leaves the order pending (%s)', async error => {
+    vi.mocked(api).mockResolvedValueOnce([pending]).mockRejectedValueOnce(error)
     const view = await render(<CustomerCheckout items={[]} onOrdered={vi.fn()}/>)
     await view.getByRole('button', { name: /Pay 8/ }).click()
-    await expect.element(view.getByText('Test payment confirmed')).toBeVisible()
-    expect(vi.mocked(api).mock.calls).toEqual([
-      ['orders'], ['orders/' + pending.ref + '/sandbox-pay', {}], ['orders/' + pending.ref + '/status', {}],
-    ])
+    await expect.element(view.getByRole('alert')).toHaveTextContent('Could not open LiqPay. Please try again.')
+    await expect.element(view.getByText('Awaiting payment')).toBeVisible()
+    expect(vi.mocked(api).mock.calls).toEqual([['orders'], ['orders/' + pending.ref + '/checkout', {}]])
   },
 )
 
-test('an interrupted payment followed by a failed status check leaves the order pending', async () => {
-  vi.mocked(api).mockResolvedValueOnce([pending]).mockRejectedValue(new TypeError('Offline'))
+test('an incomplete checkout signature cannot submit the form', async () => {
+  vi.mocked(api).mockResolvedValueOnce([pending]).mockResolvedValueOnce({ data: 'unsigned' })
   const view = await render(<CustomerCheckout items={[]} onOrdered={vi.fn()}/>)
   await view.getByRole('button', { name: /Pay 8/ }).click()
-  await expect.element(view.getByRole('alert')).toHaveTextContent('Payment request interrupted. Check the order status before trying again.')
+  await expect.element(view.getByRole('alert')).toHaveTextContent('Could not open LiqPay. Please try again.')
   await expect.element(view.getByText('Awaiting payment')).toBeVisible()
-  expect(api).toHaveBeenCalledTimes(3)
 })
 
 test('an expired session stops history loading without retrying', async () => {
@@ -135,19 +133,30 @@ test('history is retried after a failed load and the buyer sees a warning', asyn
   expect(vi.mocked(api).mock.calls).toEqual([['orders'], ['orders']])
 })
 
-test('places an order and displays the simulated payment result', async () => {
+test('places an order and posts only the signed fields to hosted checkout', async () => {
   const items = [{productId:4, quantity:2}]
   const order = {id:7, ref:'demo-order', cents:2400, status:'PENDING'}
-  vi.mocked(api).mockResolvedValueOnce([]).mockResolvedValueOnce(order).mockResolvedValueOnce({status:'PAID'})
+  const fields = { data: 'a+b/=', signature: 'signature', action: 'https://example.test' }
+  vi.mocked(api).mockResolvedValueOnce([]).mockResolvedValueOnce(order).mockResolvedValueOnce(fields)
   const ordered = vi.fn()
   const view = await render(<CustomerCheckout items={items} onOrdered={ordered}/>)
   await view.getByRole('button',{name:'Place order'}).click()
   expect(ordered).toHaveBeenCalledWith(items)
   await expect.element(view.getByText('Awaiting payment')).toBeVisible()
   await expect.element(view.getByText(/Order #7/)).toMatchScreenshot('order-total')
-  await view.getByRole('button',{name:/Pay 24/}).click()
-  await expect.element(view.getByText('Test payment confirmed')).toBeVisible()
-  expect(api).toHaveBeenCalledWith('orders/demo-order/sandbox-pay',{})
+  const submit = vi.spyOn(HTMLFormElement.prototype, 'submit').mockImplementation(() => {})
+  try {
+    await view.getByRole('button',{name:/Pay 24/}).click()
+    await vi.waitFor(() => expect(submit).toHaveBeenCalledOnce())
+    const form = submit.mock.contexts[0] as HTMLFormElement
+    expect(form.action).toBe('https://www.liqpay.ua/api/3/checkout')
+    expect(form.method).toBe('post')
+    expect(Object.fromEntries(new FormData(form))).toEqual({ data: fields.data, signature: fields.signature })
+    await expect.element(view.getByText('Awaiting payment')).toBeVisible()
+    expect(api).toHaveBeenCalledWith('orders/demo-order/checkout',{})
+  } finally {
+    submit.mockRestore()
+  }
 })
 
 test('keeps an unpaid order available for retry after a payment error', async () => {

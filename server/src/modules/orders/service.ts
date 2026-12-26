@@ -47,21 +47,7 @@ export async function acceptPaymentNotification(body: unknown) {
     return true;
 }
 
-const pendingPayments = new Map<string, ReturnType<typeof runPayment>>();
-
-export function processPayment(userId: number, ref: string, operation: "checkout" | "status" | "sandbox-pay") {
-    if (operation === "checkout") return runPayment(userId, ref, operation);
-    const key = userId + ":" + ref;
-    const pending = pendingPayments.get(key);
-    if (pending) return pending;
-    if (operation === "status") return runPayment(userId, ref, operation);
-    // A reconnect or second tab can ask about the same order while LiqPay is responding.
-    const payment = runPayment(userId, ref, operation).finally(() => pendingPayments.delete(key));
-    pendingPayments.set(key, payment);
-    return payment;
-}
-
-async function runPayment(userId: number, ref: string, operation: "checkout" | "status" | "sandbox-pay") {
+export async function processPayment(userId: number, ref: string, operation: "checkout" | "status") {
     const order = await findCustomerOrder(userId, ref);
     if (!order) return { error: "NOT_FOUND" } as const;
     const payment = paymentFor(ref, total(order.items));
@@ -70,8 +56,7 @@ async function runPayment(userId: number, ref: string, operation: "checkout" | "
         return sandboxPayments().checkout(payment);
     }
     if (order.status === "PENDING") {
-        const payments = sandboxPayments();
-        const status = await (operation === "status" ? payments.status(payment) : payments.pay(payment));
+        const status = await sandboxPayments().status(payment);
         if (status !== "PENDING") await finishOrder(order.id, order.items, status);
     }
     return orderStatus(order.id);

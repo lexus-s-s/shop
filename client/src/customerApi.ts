@@ -2,14 +2,14 @@ import { t } from './language'
 export type User = { id: number; name: string; email: string; role?: 'CUSTOMER' | 'DEMO' }
 export class SessionExpired extends Error {}
 
+export function paymentReturnRef() {
+  const ref = new URLSearchParams(location.search).get('payment')
+  return ref && /^volt-\d+-[\da-f-]{36}$/.test(ref) ? ref : null
+}
+
 export async function api<T>(path: string, body?: unknown): Promise<T> {
   const options: RequestInit = body === undefined ? {} : {
     method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body),
-  }
-  if (path.endsWith('/sandbox-pay')) {
-    options.keepalive = true
-    options.cache = 'no-store'
-    options.mode = 'same-origin'
   }
   const res = await fetch('/api/customer/' + path, options)
   if (!res.ok) {

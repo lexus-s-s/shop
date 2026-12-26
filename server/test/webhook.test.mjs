@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { setTimeout as delay } from "node:timers/promises";
 import { after, test } from "node:test";
 import { temporaryDatabase } from "../testing/database.mjs";
 
@@ -72,29 +71,18 @@ test("concurrent duplicate failures restore stock exactly once", async () => {
     await check("FAILED", 3);
 });
 
-test("a second tab and a status check share an in-flight sandbox payment", async t => {
+test("a webhook can finalize checkout before the browser returns", async t => {
     const { order, event, check } = await orderFixture();
-    const fetchFromShop = globalThis.fetch;
-    const operations = [];
-    t.mock.method(globalThis, "fetch", async (url, init) => {
-        assert.equal(url, "https://www.liqpay.ua/api/request");
-        const fields = JSON.parse(Buffer.from(init.body.get("data"), "base64"));
-        operations.push(fields.action);
-        if (fields.action === "status") return Response.json({ status: "error", err_code: "payment_not_found" });
-        await delay(100);
-        return Response.json(event);
-    });
-    const post = async operation => {
-        const url = base + "/api/customer/orders/" + order.ref + "/" + operation;
-        const response = await fetchFromShop(url, { method: "POST", headers, body: "{}" });
-        assert.equal(response.status, 200);
-        return response.json();
-    };
-    const first = post("sandbox-pay");
-    await t.waitFor(() => assert.ok(operations.includes("paytoken")), { interval: 5 });
-    const replies = await Promise.all([first, post("sandbox-pay"), post("status")]);
-    for (const reply of replies) assert.deepEqual(reply, { status: "PAID" });
-    assert.deepEqual(operations, ["status", "paytoken"]);
+    const post = globalThis.fetch;
+    const path = base + "/api/customer/orders/" + order.ref;
+    const options = { method: "POST", headers, body: "{}" };
+    assert.equal((await post(path + "/checkout", options)).status, 200);
+    await check("PENDING", 1);
+    assert.equal(await notify(signedForm(event)), 200);
+    const provider = t.mock.method(globalThis, "fetch", () => assert.fail("already paid"));
+    assert.deepEqual(await (await post(path + "/status", options)).json(), { status: "PAID" });
+    assert.equal((await post(path + "/checkout", options)).status, 409);
+    assert.equal(provider.mock.callCount(), 0);
     await check("PAID", 1);
 });
 

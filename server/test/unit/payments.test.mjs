@@ -81,16 +81,17 @@ test("a status lookup never initiates a missing payment", async t => {
     assert.deepEqual(actions, ["status"]);
 });
 
-test("payment retry reuses a confirmed result", async t => {
-    const actions = provider(t, confirmed);
-    assert.equal(await payments.pay(payment), "PAID");
-    assert.deepEqual(actions, ["status"]);
-});
-
-test("a concurrent submission is resolved by rechecking the same payment", async t => {
-    const actions = provider(t, missing, { status: "error" }, confirmed);
-    assert.equal(await payments.pay(payment), "PAID");
-    assert.deepEqual(actions, ["status", "paytoken", "status"]);
+test("checkout creates a signed form without initiating payment", t => {
+    const actions = provider(t);
+    const { data, signature } = payments.checkout(payment);
+    const fields = JSON.parse(Buffer.from(data, "base64"));
+    assert.equal(fields.action, "pay");
+    assert.equal(fields.version, 7);
+    assert.equal(fields.paytypes, "card");
+    assert.equal(fields.order_id, payment.ref);
+    assert.equal(fields.card_token, undefined);
+    assert.ok(signature);
+    assert.deepEqual(actions, []);
 });
 
 test("a provider error without an order id cannot finalize the payment", async t => {
@@ -100,12 +101,12 @@ test("a provider error without an order id cannot finalize the payment", async t
 
 test("invalid provider JSON shape reports an upstream error without starting a payment", async t => {
     const actions = provider(t, null);
-    await assert.rejects(payments.pay(payment), { status: 502, message: "Provider unavailable" });
+    await assert.rejects(payments.status(payment), { status: 502, message: "Provider unavailable" });
     assert.deepEqual(actions, ["status"]);
 });
 
-test("an interrupted submission reports provider unavailability without resubmitting", async t => {
-    const actions = provider(t, missing, new Error("Timeout"));
-    await assert.rejects(payments.pay(payment), { status: 502, message: "Provider unavailable" });
-    assert.deepEqual(actions, ["status", "paytoken"]);
+test("an interrupted status lookup does not start payment", async t => {
+    const actions = provider(t, new Error("Timeout"));
+    await assert.rejects(payments.status(payment), { status: 502, message: "Provider unavailable" });
+    assert.deepEqual(actions, ["status"]);
 });
